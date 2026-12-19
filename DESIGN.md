@@ -322,5 +322,6 @@ Include a mute toggle, and start audio only after the first user interaction.
 
 ## 16. Backlog (later in the roadmap)
 
-- **Differentiate the three races more.** Right now they share geometry and look, differing only in laps and AI tuning. Ideas: per-location palettes and decoration (§4), track-specific hazards or quirks, and a bigger crowd and grander marble for Rome.
+- [x] **Differentiate the three races more.** Done in M4: per-venue palette, decoration and one track quirk each (`js/game/sites.js`).
+- **Touch controls** (§11 stretch): skipped in M4, desktop only.
 - **More UX polish** beyond the M1 basics.

@@ -30,9 +30,9 @@ export const MARCUS = {
 };
 
 export const RACES = [
-  { name: "LVGDVNVM", laps: 3, flavor: "Capital of the Gauls. A friendly crowd.", ai: { skill: 0.4, aggression: 0.2, topSpeedMul: 0.88 } },
-  { name: "CARTHAGO", laps: 5, flavor: "Hot sand, and rivals with something to prove.", ai: { skill: 0.6, aggression: 0.4, topSpeedMul: 0.97 } },
-  { name: "ROMA",     laps: 7, flavor: "The Circus Maximus. The Emperor is watching.", ai: { skill: 0.8, aggression: 0.6, topSpeedMul: 1.00 } },
+  { name: "LVGDVNVM", site: "lugdunum", laps: 3, flavor: "Capital of the Gauls. A friendly crowd.", ai: { skill: 0.4, aggression: 0.2, topSpeedMul: 0.88 } },
+  { name: "CARTHAGO", site: "carthago", laps: 5, flavor: "Hot sand, and rivals with something to prove.", ai: { skill: 0.6, aggression: 0.4, topSpeedMul: 0.96 } },
+  { name: "ROMA",     site: "roma",     laps: 7, flavor: "The Circus Maximus. The Emperor is watching.", ai: { skill: 0.8, aggression: 0.6, topSpeedMul: 0.985 } },
 ];
 
 export const ENABLE_INTERLUDES = true;

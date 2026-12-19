@@ -37,6 +37,7 @@ export const input = {
   get mouse() { return mouse; },
   // Edge-triggered state lives until a fixed update step has had a chance to see it.
   endStep() { pressed.clear(); click = null; },
+  consumeClick() { click = null; }, // e.g. a click on the mute icon shouldn't also reach the scene
 };
 
 export function playerControls() {

@@ -3,6 +3,7 @@ import { FACTIONS, FACTION_IDS, applyTraits } from './factions.js';
 import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from './chariot.js';
 import { createAI, aiControl } from './ai.js';
 import { applyChoice } from './events.js';
+import { SITES } from './sites.js';
 import { collideWalls, collideChariots, collideWrecks, WRECK_R } from './collisions.js';
 import {
   project, pointAt, tangentAt, segLen, progressOf, trackGap, CHECKPOINTS, N_CP,
@@ -44,7 +45,10 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
     applyTraits(c);
     chariots.push(c);
     if (!isPlayer) {
-      ais.push(createAI(c, cfg.ai, tight + laneOrder[r] * 4 * SCALE, rng));
+      const ai = createAI(c, cfg.ai, tight + laneOrder[r] * 4 * SCALE, rng);
+      ai.tight = tight; // the inside racing line for this field
+      ai.slot = laneOrder[r]; // 0 = inside; lanes fill inward as chariots ahead of us in the order drop out
+      ais.push(ai);
       r++;
     }
   }
@@ -54,7 +58,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
   playerAuto.cooldown = true;
 
   const race = {
-    cfg, laps: cfg.laps, rng,
+    cfg, laps: cfg.laps, rng, site: SITES[cfg.site] ?? null,
     chariots, ais, player, playerAuto,
     wrecks: [], obstacles: [],
     phase: opts.demo ? 'running' : 'countdown', countdown: opts.demo ? 0 : COUNTDOWN, time: 0,
@@ -95,6 +99,7 @@ export function updateRace(race, playerCtrl, dt) {
       ai.cooldown = c.finished;
       ctrl = aiControl(ai, race, dt);
     }
+    if (race.site) c.surf = race.site.surface(c.x, c.y);
     updateChariot(c, ctrl, dt);
     if (c.skid >= 1 && c.ghost <= 0 && !c.finished) crash(race, c, 'skid');
   }
@@ -104,7 +109,7 @@ export function updateRace(race, playerCtrl, dt) {
     if (collideWalls(c) === 'crash') crash(race, c, 'wall');
     else if (collideWrecks(c, race.obstacles, dt) === 'crash') crash(race, c, 'wreck');
   }
-  collideChariots(race.chariots, (c) => crash(race, c, 'bump'));
+  collideChariots(race.chariots, (c) => crash(race, c, 'bump'), (a, b, speed) => race.events.push({ type: 'bump', a, b, speed }));
 
   for (const c of race.chariots) if (!c.out) updateLap(race, c);
   rubberBand(race);
@@ -137,25 +142,28 @@ function updateDrafting(race) {
   });
 }
 
-// Sand kicked up by skidding (a warning) and by crashes. Purely cosmetic.
-const MAX_DUST = 400;
+// Sand kicked up by skidding (a warning), crashes, whipped-up hooves and loose ground. Purely cosmetic.
+const MAX_DUST = 500;
+function kickDust(race, c, n, spread = 4, life = 0.5) {
+  const hx = Math.cos(c.heading), hy = Math.sin(c.heading);
+  while (n > 0 && race.dust.length < MAX_DUST) {
+    if (n < 1 && Math.random() > n) break;
+    n -= 1;
+    const side = (Math.random() - 0.5) * 5;
+    race.dust.push({
+      x: c.x - hx * 3 - hy * side, y: c.y - hy * 3 + hx * side,
+      vx: (Math.random() - 0.5) * spread, vy: (Math.random() - 0.5) * spread,
+      life: life + Math.random() * 0.5,
+    });
+  }
+}
 function updateDust(race, dt) {
   for (const c of race.chariots) {
     if (c.out) continue;
-    const amount = c.crashed ? 1.2 : c.skid > 0.3 ? c.skid : 0;
-    if (!amount) continue;
-    let n = amount * 40 * dt;
-    const hx = Math.cos(c.heading), hy = Math.sin(c.heading);
-    while (n > 0 && race.dust.length < MAX_DUST) {
-      if (n < 1 && Math.random() > n) break;
-      n -= 1;
-      const side = (Math.random() - 0.5) * 5;
-      race.dust.push({
-        x: c.x - hx * 3 - hy * side, y: c.y - hy * 3 + hx * side,
-        vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4,
-        life: 0.5 + Math.random() * 0.5,
-      });
-    }
+    let amount = c.crashed ? 1.2 : c.skid > 0.3 ? c.skid : 0;
+    if (!c.crashed && c.surge > 0) amount += 0.15; // a light trail behind a whipped team
+    if (!c.crashed && c.surf.grip < 1 && c.speed > 3 * VS) amount += 0.5; // loose sand
+    if (amount) kickDust(race, c, amount * 40 * dt);
   }
   for (const p of race.dust) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
   race.dust = race.dust.filter((p) => p.life > 0);
@@ -174,6 +182,7 @@ function crash(race, c, cause) {
   }
   crashChariot(c, race.time, race.rng);
   race.events.push({ type: 'crash', who: c, cause });
+  kickDust(race, c, 30, 12, 0.4); // the moment of impact: a burst of sand
 }
 
 function endCrash(race, c) {

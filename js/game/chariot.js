@@ -53,6 +53,7 @@ export function createChariot(o) {
     topSpeedMul: o.topSpeedMul ?? 1, grip: o.grip ?? 1, sturdiness: o.sturdiness ?? 1, boost: 1,
     recoverMul: 1, crackCostMul: 1, blessed: false, // set by interlude choices
     accelMul: 1, heft: 1, // set by faction traits
+    surf: { speed: 1, grip: 1 }, // the ground under it (venue quirks)
     lapsCompleted: 0, cpIndex: 0, cpTotal: 0, started: false,
     finished: false, finishTime: 0, progress: 0,
   };
@@ -70,11 +71,11 @@ export const isWhipping = (c) => c.surge > 0;
 
 export function topSpeed(c) {
   const fade = 1 - (1 - PHYS.tiredSpeed) * tiredness(c);
-  return PHYS.baseTop * c.topSpeedMul * c.boost * fade * (c.drafting ? PHYS.draftSpeed : 1);
+  return PHYS.baseTop * c.topSpeedMul * c.boost * fade * (c.drafting ? PHYS.draftSpeed : 1) * c.surf.speed;
 }
 
 export function gripOf(c) {
-  return c.grip * (1 - (1 - PHYS.tiredGrip) * tiredness(c));
+  return c.grip * c.surf.grip * (1 - (1 - PHYS.tiredGrip) * tiredness(c));
 }
 
 // Steering authority falls off above half speed, so the chariot is less agile when fast.

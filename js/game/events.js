@@ -11,8 +11,8 @@ export const EVENTS = [
     id: 'tired', title: 'Tired Horses', art: 'horses',
     story: 'The road was long and your team stands heavy-headed in the stalls. The trainer shrugs: rest them, or work them hard and trust their hearts.',
     choices: [
-      { label: 'Rest them', you: { recover: 1.3 }, outcome: 'They sleep like senators.' },
-      { label: 'Train harder', you: { speed: 1.06, recover: 0.7 }, outcome: 'They come back lean, fast and short of breath.' },
+      { label: 'Rest them', you: { recover: 1.12 }, outcome: 'They sleep like senators.' },
+      { label: 'Train harder', you: { speed: 1.03, recover: 0.75 }, outcome: 'They come back lean, fast and short of breath.' },
     ],
   },
   {
@@ -20,7 +20,7 @@ export const EVENTS = [
     story: 'A wheelwright from Ostia has set up beside the stables. He taps your old wheels and tuts, then shows you his own: some light as wicker, some rimmed in iron.',
     choices: [
       { label: 'Keep your own', you: { grip: 1.05 }, outcome: 'You know every creak of them.' },
-      { label: 'Light wheels', you: { speed: 1.05, grip: 0.9 }, outcome: 'Fast, and they skitter on the turns.' },
+      { label: 'Light wheels', you: { speed: 1.03, grip: 0.9 }, outcome: 'Fast, and they skitter on the turns.' },
       { label: 'Iron-rimmed wheels', you: { sturdy: 1.5, speed: 0.985 }, outcome: 'Heavy. Let them try to ram you now.' },
     ],
   },
@@ -37,8 +37,8 @@ export const EVENTS = [
     id: 'offer', title: "A Rival's Offer", art: 'offer',
     story: "Outside the stables a {rival} groom catches your sleeve. His master, he whispers, would pay handsomely to see you finish second. The purse is already in his hand.",
     choices: [
-      { label: 'Refuse him', you: { recover: 1.15 }, outcome: 'You sleep well.' },
-      { label: 'Take the silver, race anyway', you: { speed: 1.04 }, rival: { aggression: 3 }, outcome: 'The finest oats in the province. The {rival} stable will not forget.' },
+      { label: 'Refuse him', you: { recover: 1.1 }, outcome: 'You sleep well.' },
+      { label: 'Take the silver, race anyway', you: { speed: 1.015 }, rival: { aggression: 3 }, outcome: 'The finest oats in the province. The {rival} stable will not forget.' },
     ],
   },
   {
@@ -63,23 +63,23 @@ export const EVENTS = [
     story: 'An old champion with a thousand wins and a limp watches you exercise the team. He could spare you an hour of advice, or a whole hard day.',
     choices: [
       { label: "An hour's advice", you: { grip: 1.06 }, outcome: '"Look where you want to go."' },
-      { label: "A day's hard drilling", you: { grip: 1.12, speed: 1.03, recover: 0.75 }, outcome: 'Sharp hands, sore horses.' },
+      { label: "A day's hard drilling", you: { grip: 1.08, speed: 1.01, recover: 0.75 }, outcome: 'Sharp hands, sore horses.' },
     ],
   },
   {
     id: 'grain', title: 'The Grain Merchant', art: 'grain',
     story: 'A grain ship has docked with the best barley in the empire. The merchant will sell you a few sacks, or the whole cargo, if you want to leave the other stables with nothing.',
     choices: [
-      { label: 'Buy a few sacks', you: { recover: 1.2 }, outcome: 'Good barley.' },
-      { label: 'Corner the market', you: { recover: 1.25 }, rivals: { recover: 0.85, aggression: 1.6 }, outcome: 'The other stables go hungry, and they know who to blame.' },
+      { label: 'Buy a few sacks', you: { recover: 1.12 }, outcome: 'Good barley.' },
+      { label: 'Corner the market', you: { recover: 1.12 }, rivals: { recover: 0.94, aggression: 1.6 }, outcome: 'The other stables go hungry, and they know who to blame.' },
     ],
   },
   {
     id: 'starter', title: "The Starter's Palm", art: 'starter',
     story: 'The official who drops the mappa is a man of modest means and flexible principles. A coin might make him slow to open the other gates. A purse, slower still.',
     choices: [
-      { label: 'A coin', rivals: { delay: 0.5 }, outcome: 'He winks.' },
-      { label: 'A purse', rivals: { delay: 0.9, aggression: 2 }, outcome: 'The others see the gates stick. They are furious.' },
+      { label: 'A coin', rivals: { delay: 0.1 }, outcome: 'He winks.' },
+      { label: 'A purse', rivals: { delay: 0.15, aggression: 3 }, outcome: 'The others see the gates stick. They are furious.' },
       { label: 'Refuse', outcome: 'You will win it fairly.' },
     ],
   },
@@ -87,8 +87,8 @@ export const EVENTS = [
     id: 'night', title: 'The Night Before', art: 'feast',
     story: 'Your stablemates are roasting a pig and opening the good wine. They insist you join them. The horses, at least, will be well rested.',
     choices: [
-      { label: 'Sleep early', you: { crack: 0.85 }, outcome: 'A clear head and a steady whip hand.' },
-      { label: 'Feast with the stable', you: { crack: 0.65, speed: 0.975 }, outcome: 'The stable would ride through fire for you. You feel heavy.' },
+      { label: 'Sleep early', you: { crack: 0.95 }, outcome: 'A clear head and a steady whip hand.' },
+      { label: 'Feast with the stable', you: { crack: 0.75, speed: 0.975 }, outcome: 'The stable would ride through fire for you. You feel heavy.' },
     ],
   },
   {
@@ -103,7 +103,7 @@ export const EVENTS = [
     id: 'wager', title: 'A Wager', art: 'wager',
     story: 'In the tavern a merchant laughs at your chances and slaps down a heavy bet against you. The whole room turns to see what you will do.',
     choices: [
-      { label: 'Bet on yourself', you: { speed: 1.05, grip: 0.9 }, outcome: 'You will drive like a madman.' },
+      { label: 'Bet on yourself', you: { speed: 1.03, grip: 0.9 }, outcome: 'You will drive like a madman.' },
       { label: 'Bet nothing', you: { grip: 1.04 }, outcome: 'You let the merchant laugh.' },
     ],
   },

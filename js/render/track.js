@@ -2,6 +2,7 @@ import { hash2, shade, hex } from '../util.js';
 import { W, H, CY, AX, BX, R_IN, R_OUT, FINISH_X, SCALE, project, pointAt, CHECKPOINTS, FINISH_T } from '../game/track-geom.js';
 import { GRID_D } from '../game/race.js';
 import { FACTIONS } from '../game/factions.js';
+import { SITES, inDrift } from '../game/sites.js';
 import { px, rect, disc, blitRotated } from './raster.js';
 
 export const PAL = {
@@ -36,8 +37,11 @@ const MID_X = Math.round((AX + BX) / 2);
 const PULV_W = sc(25) | 1;
 export const PULV = { x: Math.round(W / 2 - PULV_W / 2), y: sc(3), w: PULV_W, h: sc(12) };
 
-// Static layer, built once per race.
-export function buildBackground() {
+// Static layer, built once per race, in the look of the venue (js/game/sites.js).
+export function buildBackground(siteId = 'roma') {
+  const site = SITES[siteId];
+  const pal = { ...PAL, rim: PAL.terra, ...site.pal };
+  const deco = decoration(site.deco);
   const buf = new Uint32Array(W * H);
   const crowd = [];
   for (let y = 0; y < H; y++) {
@@ -47,28 +51,31 @@ export function buildBackground() {
       const n = hash2(x, y, 1);
       let c;
       if (pr.d <= R_OUT) {
-        c = n < 0.62 ? PAL.sand1 : n < 0.95 ? PAL.sand2 : PAL.sand3;
+        c = n < 0.62 ? pal.sand1 : n < 0.95 ? pal.sand2 : pal.sand3;
+        if (site.isTurf?.(x, y)) c = n < 0.6 ? pal.turf : pal.turf2;
+        else if (pal.drift && inDrift(x, y)) c = (x + 2 * y) % 5 === 0 ? pal.drift2 : pal.drift; // wind ripples
       } else if (pr.d <= R_OUT + 1) {
         c = PAL.cream;
       } else if (pr.d <= R_OUT + 2) {
-        c = PAL.terra;
+        c = pal.rim;
+      } else if (deco.has(i)) {
+        c = deco.get(i);
       } else {
         const k = Math.floor(pr.d - R_OUT - 2);
         const aisle = x >= AX && x <= BX && (x - AX) % sc(22) === sc(11);
-        if (aisle || k % 3 === 2) c = PAL.step;
-        else if (n < 0.7) {
+        if (aisle || k % 3 === 2) c = pal.step;
+        else if (n < site.crowdDensity) {
           const h = hash2(x, y, 2);
           c = h < 0.1 ? CROWD_LOUD[Math.floor(h * 10 * CROWD_LOUD.length)] : CROWD[Math.floor(hash2(x, y, 3) * CROWD.length)];
           crowd.push(i);
         }
-        else c = PAL.seat;
+        else c = pal.seat;
       }
       if (x === 0 || y === 0 || x === W - 1 || y === H - 1) c = PAL.terra;
       buf[i] = c;
     }
   }
-  drawCarceres(buf);
-  drawPulvinar(buf);
+  drawPulvinar(buf, siteId);
   drawSpina(buf);
   drawMeta(buf, AX, -1);
   drawMeta(buf, BX, 1);
@@ -85,37 +92,123 @@ export function buildBackground() {
     if (f) fans[f].push(i);
   });
   for (const f in fans) fans[f] = Uint32Array.from(fans[f]);
-  return { buf, crowd: Uint32Array.from(crowd), crowdAng, fans };
+  return { buf, crowd: Uint32Array.from(crowd), crowdAng, fans, dust: pal.dust, dust2: pal.dust2, fires: deco.fires };
 }
 
-function drawCarceres(buf) {
-  // Decorative starting-stall building in the stands behind the left turn.
-  const x0 = 1, x1 = sc(9);
-  const y0 = CY - sc(34), y1 = CY + sc(35);
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const pr = project(x + 0.5, y + 0.5);
-    if (pr.d <= R_OUT + 2) continue;
-    const stall = (y - y0) % sc(6);
-    let c = PAL.cream;
-    if (x === x0) c = PAL.terra;
-    else if (stall === 0) c = PAL.stone;
-    else if (x > x0 + 2 && stall >= sc(2)) c = PAL.black;
-    px(buf, x, y, c);
+// Venue decoration in the corners of the stands, as a map of tile index → colour.
+const CORNERS = [[12, 10], [28, 7], [262, 8], [276, 15], [12, 151], [28, 155], [262, 154], [277, 146], [279, 62], [279, 100]];
+function decoration(kind) {
+  const tmp = new Uint32Array(W * H).fill(0xffffffff);
+  const fires = []; // tile indices that flicker (Roma's braziers)
+  const at = (x, y, c) => px(tmp, x, y, c);
+  if (kind === 'trees') {
+    // Plane trees seen from above: dark canopy, lighter crown, a few sunlit leaves.
+    for (const [x, y] of CORNERS) {
+      disc(tmp, x, y, 6.5, hex('#2f4a22'));
+      disc(tmp, x - 1, y - 1, 4.8, hex('#4a6b2e'));
+      disc(tmp, x - 2, y - 2, 2.6, hex('#6b8a3e'));
+      for (let k = 0; k < 6; k++) at(x - 5 + hash2(k, x, 3) * 9, y - 5 + hash2(k, y, 4) * 9, hex('#86a052'));
+    }
+  } else if (kind === 'palms') {
+    // Date palms from above: fronds radiating from a dark crown.
+    for (const [x, y] of CORNERS) {
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + hash2(x, y, 9);
+        leaf(tmp, x + Math.cos(a) * 3.6, y + Math.sin(a) * 3.6, a, 4, 1.3, k % 2 ? hex('#4f7a2c') : hex('#6b9a3a'));
+      }
+      disc(tmp, x, y, 1.6, hex('#6a4a28'));
+    }
+  } else if (kind === 'banners') {
+    // Purple and gold banners along the straights, and striped awnings over the corners.
+    for (let x = AX + sc(4); x <= BX - sc(4); x += sc(14)) {
+      for (const [y0, dir] of [[CY - R_OUT - 3, -1], [CY + R_OUT + 3, 1]]) {
+        if (Math.abs(x - W / 2) < sc(16) && dir < 0) continue; // clear of the imperial box
+        for (let k = 0; k < 4; k++) { at(x, y0 + dir * k, PAL.purple); at(x + 1, y0 + dir * k, PAL.purple); }
+        at(x, y0 + dir * 4, PAL.gold); at(x + 1, y0, PAL.gold);
+      }
+    }
+    // Bronze braziers on stone bases, seen from above; their fire flickers (drawFire).
+    for (const [x, y] of CORNERS) {
+      disc(tmp, x + 0.5, y + 0.5, 5, MARK_BG);
+      disc(tmp, x + 0.5, y + 0.5, 4.2, PAL.bronze);
+      disc(tmp, x + 0.5, y + 0.5, 3, FIRE[0]);
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+        if ((i + 0.5) ** 2 + (j + 0.5) ** 2 <= 9) fires.push((y + j) * W + x + i);
+      }
+    }
+  }
+  leftStrip(kind, tmp);
+  const out = new Map();
+  for (let i = 0; i < tmp.length; i++) if (tmp[i] !== 0xffffffff) out.set(i, tmp[i]);
+  out.fires = fires;
+  return out;
+}
+
+// The strip of stands behind the left turn, dressed for the venue.
+const STRIP_X0 = 1, STRIP_X1 = sc(9), STRIP_Y0 = CY - sc(34), STRIP_Y1 = CY + sc(35);
+function leftStrip(kind, tmp) {
+  const at = (x, y, c) => px(tmp, x, y, c);
+  const xm = (STRIP_X0 + STRIP_X1) / 2;
+  if (kind === 'trees') {
+    // A clipped hedge: a dark band with rounded, lighter clumps along its top.
+    for (let y = STRIP_Y0; y < STRIP_Y1; y++) for (let x = STRIP_X0 + 1; x < STRIP_X1 - 1; x++) {
+      const n = hash2(x, y, 21);
+      at(x, y, n < 0.15 ? hex('#3a5a28') : hex('#2f4a22'));
+    }
+    for (let y = STRIP_Y0 + 3; y < STRIP_Y1 - 2; y += 5) {
+      disc(tmp, xm - 1, y + 0.5, 2.6, hex('#557a32'));
+      at(xm - 2, y - 1, hex('#6b8a3e')); at(xm - 1, y, hex('#86a052'));
+    }
+  } else if (kind === 'palms') {
+    // A palm grove on sand.
+    for (let y = STRIP_Y0; y < STRIP_Y1; y++) for (let x = STRIP_X0 + 1; x < STRIP_X1 - 1; x++) at(x, y, hash2(x, y, 22) < 0.7 ? hex('#d6a964') : hex('#c89a58'));
+    for (let y = STRIP_Y0 + 6, k = 0; y < STRIP_Y1 - 4; y += 11, k++) {
+      const x = xm + (k % 2 ? 2 : -2);
+      for (let f = 0; f < 6; f++) {
+        const a = (f / 6) * Math.PI * 2 + k;
+        leaf(tmp, x + Math.cos(a) * 3, y + Math.sin(a) * 3, a, 3.4, 1.1, f % 2 ? hex('#4f7a2c') : hex('#6b9a3a'));
+      }
+      disc(tmp, x, y, 1.3, hex('#6a4a28'));
+    }
+  } else if (kind === 'banners') {
+    // A colonnade from above: a terracotta tiled roof, columns along its track side.
+    for (let y = STRIP_Y0; y < STRIP_Y1; y++) for (let x = STRIP_X0 + 1; x < STRIP_X1 - 2; x++) {
+      at(x, y, (x - STRIP_X0) % 3 === 0 ? hex('#8f3f2a') : PAL.terra); // rows of roof tiles
+    }
+    for (let y = STRIP_Y0; y < STRIP_Y1; y++) { at(STRIP_X1 - 2, y, MARK_BG); at(STRIP_X1 - 1, y, MARK_BG); } // the shaded walk
+    for (let y = STRIP_Y0 + 1; y < STRIP_Y1 - 1; y += 5) rect(tmp, STRIP_X1 - 2, y, 2, 2, PAL.white); // columns
   }
 }
 
-function drawPulvinar(buf) {
+const FIRE = [hex('#c8461e'), hex('#e8862a'), hex('#f4c84a'), hex('#fbe7a0')];
+function drawFire(buf, bg, time) {
+  if (!bg.fires?.length) return;
+  const slot = Math.floor(time * 10);
+  for (const i of bg.fires) {
+    const n = hash2(i, slot, 31);
+    buf[i] = FIRE[n < 0.3 ? 0 : n < 0.65 ? 1 : n < 0.92 ? 2 : 3];
+  }
+}
+
+// The box of honour: the emperor's pulvinar in Rome, a governor's box in the provinces.
+const BOX = {
+  roma: { fill: PAL.cream, stripe: PAL.purple, pillar: PAL.marble2, base: PAL.terra, seat: PAL.gold, cushion: PAL.purple, seatW: 3 },
+  carthago: { fill: hex('#dcbf90'), stripe: PAL.ochre, pillar: PAL.cream, base: PAL.terra, seat: PAL.bronze, cushion: PAL.terra, seatW: 3 },
+  lugdunum: { fill: hex('#d8c29a'), stripe: PAL.olive, pillar: PAL.wood, base: PAL.wood, seat: PAL.wood, cushion: PAL.wood, seatW: 5 },
+};
+function drawPulvinar(buf, siteId) {
+  const b = BOX[siteId] ?? BOX.roma;
   const { x, y, w, h } = PULV;
   rect(buf, x - 1, y - 1, w + 2, h + 2, PAL.black);
-  rect(buf, x, y, w, h, PAL.cream);
-  for (let i = 0; i < w; i++) px(buf, x + i, y, i % 2 ? PAL.purple : PAL.cream);
-  for (let i = 0; i < w; i++) px(buf, x + i, y + 1, PAL.purple);
-  for (let i = 2; i < w; i += sc(4)) rect(buf, x + i, y + 2, 1, h - 4, PAL.marble2);
-  rect(buf, x, y + h - 2, w, 2, PAL.terra);
+  rect(buf, x, y, w, h, b.fill);
+  for (let i = 0; i < w; i++) px(buf, x + i, y, i % 2 ? b.stripe : PAL.cream); // awning edge
+  for (let i = 0; i < w; i++) px(buf, x + i, y + 1, b.stripe);
+  for (let i = 2; i < w; i += sc(4)) rect(buf, x + i, y + 2, 1, h - 4, b.pillar);
+  rect(buf, x, y + h - 2, w, 2, b.base);
   const cx = x + (w >> 1);
-  const seat = sc(3) | 1;
-  rect(buf, cx - (seat >> 1), y + sc(4), seat, seat, PAL.gold); // the (for now empty) imperial seat
-  px(buf, cx, y + sc(4) + (seat >> 1), PAL.purple);
+  const seat = sc(3) | 1, sw = sc(b.seatW) | 1;
+  rect(buf, cx - (sw >> 1), y + sc(4), sw, seat, b.seat); // the seat of honour (empty unless the emperor attends)
+  px(buf, cx, y + sc(4) + (seat >> 1), b.cushion);
 }
 
 function drawSpina(buf) {
@@ -173,11 +266,12 @@ export function drawFrame(buf, bg, race, opts = {}) {
   buf.set(bg.buf);
   const time = opts.clock ?? 0;
   drawCrowd(buf, bg, time, opts.cheer ?? 0, opts.crowd);
+  drawFire(buf, bg, time);
   drawLapMarkers(buf, race);
   for (const w of race.wrecks) drawWreck(buf, w);
   drawGates(buf, race);
 
-  for (const p of race.dust) px(buf, p.x, p.y, p.life > 0.45 ? DUST : DUST2);
+  for (const p of race.dust) px(buf, p.x, p.y, p.life > 0.45 ? bg.dust ?? DUST : bg.dust2 ?? DUST2);
 
   const list = race.chariots.filter((c) => !c.out).sort((a, b) => a.y - b.y);
   for (const c of list) drawChariot(buf, c, race, time);
@@ -260,14 +354,26 @@ function drawLapMarkers(buf, race) {
   }
 }
 
+// Wreckage: a dark scorch about the size of what you'd hit (WRECK_R), then splintered planks,
+// a broken wheel rim and shards in the stable's colour, so it stands out from the sand.
+const SCORCH = hex('#5e4128'), SCORCH_EDGE = hex('#8a6a44');
 function drawWreck(buf, w) {
-  const cols = [w.color, shade(w.color, 0.7), PAL.wood, PAL.black, PAL.wood];
-  for (let k = 0; k < 11; k++) {
-    const a = hash2(w.seed, k, 1) * Math.PI * 2;
-    const r = hash2(w.seed, k, 2) * 2.6;
-    px(buf, w.x + Math.cos(a) * r, w.y + Math.sin(a) * r, cols[k % cols.length]);
+  const h = (k, s) => hash2(w.seed, k, s);
+  disc(buf, w.x, w.y, 4, SCORCH_EDGE);
+  disc(buf, w.x, w.y, 3.2, SCORCH);
+  for (let k = 0; k < 4; k++) {
+    const a = h(k, 3) * Math.PI, cx = w.x + (h(k, 4) - 0.5) * 3.5, cy = w.y + (h(k, 5) - 0.5) * 3.5;
+    line(buf, cx - Math.cos(a) * 2.4, cy - Math.sin(a) * 2.4, cx + Math.cos(a) * 2.4, cy + Math.sin(a) * 2.4, k % 2 ? PAL.wood : hex('#b07a48'));
   }
-  px(buf, w.x, w.y, PAL.black);
+  const wx = w.x + (h(9, 1) - 0.5) * 2, wy = w.y + (h(9, 2) - 0.5) * 2;
+  for (let k = 0; k < 8; k++) { // most of a wheel rim, a segment missing
+    const a = (k / 10) * Math.PI * 2 + h(9, 3) * 6;
+    px(buf, wx + Math.cos(a) * 2, wy + Math.sin(a) * 2, PAL.black);
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = h(k, 1) * Math.PI * 2, r = 0.8 + h(k, 2) * 2.6;
+    px(buf, w.x + Math.cos(a) * r, w.y + Math.sin(a) * r, k % 2 ? shade(w.color, 0.7) : w.color);
+  }
 }
 
 function drawGates(buf, race) {

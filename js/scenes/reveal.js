@@ -1,5 +1,6 @@
 // Prize ceremony after the final race, then the mosaic reveal of the real prize.
 import { GIFT, CEREMONY, RACES } from '../config.js';
+import * as sfx from '../audio.js';
 import { unseal, hash2, mulberry32, clamp, angleDiff, shade } from '../util.js';
 import { W, H, UI_W, AX, BX, LS, R_OUT, FINISH_X, SCALE, project, pointAt, wrapT } from '../game/track-geom.js';
 import { createRace } from '../game/race.js';
@@ -70,12 +71,14 @@ export class RevealScene {
     this.t = 0;
     if (name === 'drive') this.startDrive();
     if (name === 'scatter') this.startScatter();
+    if (name === 'prizes' || name === 'cover') { sfx.fanfare(); sfx.roar(1); }
   }
 
   update(dt) {
     this.clock += dt;
     this.t += dt;
     const skip = input.wasPressed('Enter', 'Space') || !!input.click;
+    if (this.phase !== 'cover') sfx.crowd(this.phase === 'cheer' ? 0.6 : 0.3);
 
     if (this.phase !== 'scatter' && this.phase !== 'cover') this.settleRivals(dt);
 

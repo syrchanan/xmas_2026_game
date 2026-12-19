@@ -7,6 +7,7 @@ const LANE_MAX = R_OUT - 3.5;
 const AI_BRAKE = 14 * VS; // decel the AI plans with (below brakeDecel, so it has headroom)
 const MISTAKE_RATE = 0.4;  // chance per corner of a mistake, scaled by (1 - skill)^2
 const SIDE_GAP = 6.5;      // lateral room (tiles) an AI leaves a chariot it is alongside
+const LANE_STEP = 4 * SCALE; // spacing between the AIs' preferred lanes
 
 export function createAI(c, params, laneBase, rng) {
   const ai = {
@@ -37,6 +38,22 @@ export function createAI(c, params, laneBase, rng) {
   return ai;
 }
 
+// Preferred lane. The inside is the shortest way round, so lanes fill from the inside: an AI moves
+// in when the ones assigned inside it have crashed or dropped out, and takes the inside line
+// outright whenever nobody is near it there.
+function baseLane(ai, race, pr) {
+  if (ai.tight === undefined) return ai.laneBase; // the player's autopilot and test bots keep a fixed lane
+  const inside = race.ais.filter((o) => o !== ai && o.slot < ai.slot && !o.c.out && !o.c.crashed && !o.c.finished).length;
+  const lane = ai.tight + inside * LANE_STEP;
+  if (lane === ai.tight) return lane;
+  const clear = race.chariots.every((o) => {
+    if (o === ai.c || o.out) return true;
+    const op = project(o.x, o.y), gap = trackGap(pr, op);
+    return gap < -8 || gap > 30 || op.d > lane - 2;
+  });
+  return clear ? ai.tight : lane;
+}
+
 // The racing line for a lane is a stadium at constant d: pure pursuit on it is exact on the arcs.
 export function aiControl(ai, race, dt) {
   const c = ai.c;
@@ -63,9 +80,10 @@ export function aiControl(ai, race, dt) {
 
   let slowFor = Infinity;
   let lane;
+  const base = baseLane(ai, race, pr);
   if (ai.cooldown) lane = clamp(pr.d, LANE_MIN + 4, LANE_MAX - 4);
   else if (race.time < ai.holdUntil) lane = ai.startLane;
-  else lane = ai.laneBase + ai.laneJitter + ai.wanderAmp * Math.sin(race.time * ai.wanderFreq * 2 * Math.PI + ai.wanderPhase);
+  else lane = base + ai.laneJitter + ai.wanderAmp * Math.sin(race.time * ai.wanderFreq * 2 * Math.PI + ai.wanderPhase);
 
   if (!ai.cooldown) {
     // Pass slower chariots ahead in our lane, on whichever side is nearer our line.
@@ -76,7 +94,7 @@ export function aiControl(ai, race, dt) {
       if (gap > 0 && gap < 12 * VS && Math.abs(op.d - ai.lane) < 4.5 && c.speed > o.speed - VS) {
         const inn = op.d - 6, out = op.d + 6;
         const innOk = inn >= LANE_MIN, outOk = out <= LANE_MAX;
-        lane = innOk && (!outOk || Math.abs(inn - ai.laneBase) < Math.abs(out - ai.laneBase)) ? inn : out;
+        lane = innOk && (!outOk || Math.abs(inn - base) < Math.abs(out - base)) ? inn : out;
       }
     }
 

@@ -45,7 +45,7 @@ export function collideWalls(c) {
 }
 
 // Chariot-to-chariot bumps. Calls onCrash(chariot) for anyone wrecked by a heavy hit.
-export function collideChariots(list, onCrash) {
+export function collideChariots(list, onCrash, onBump) {
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     if (a.crashed || a.out) continue;
@@ -76,6 +76,7 @@ export function collideChariots(list, onCrash) {
       const wa = (2 * b.heft) / (a.heft + b.heft), wb = (2 * a.heft) / (a.heft + b.heft);
       applyDV(a, nx * j2 * wa, ny * j2 * wa);
       applyDV(b, -nx * j2 * wb, -ny * j2 * wb);
+      onBump?.(a, b, -rel);
       if (-rel > BUMP_CRASH) {
         const sa = a.sturdiness * (0.7 + 0.3 * a.stamina);
         const sb = b.sturdiness * (0.7 + 0.3 * b.stamina);

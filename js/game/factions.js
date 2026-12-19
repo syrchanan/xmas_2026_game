@@ -11,11 +11,11 @@ export const FACTIONS = {
   },
   russata: {
     name: 'RVSSATA', label: 'Red', color: 0xa8382b, motto: 'Hot blood, hard elbows',
-    traits: { crack: 0.9, heft: 1.25, sturdy: 0.8 },
+    traits: { crack: 0.94, heft: 1.25, sturdy: 0.8 },
   },
   albata: {
     name: 'ALBATA', label: 'White', color: 0xf2eee4, motto: 'Light and quick',
-    traits: { speed: 1.02, accel: 1.1, grip: 0.95 },
+    traits: { speed: 1.02, accel: 1.06, grip: 0.97 },
   },
 };
 

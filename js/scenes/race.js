@@ -12,6 +12,8 @@ import { drawHowTo } from '../render/howto.js';
 import { input, playerControls } from '../input.js';
 import { roman } from '../util.js';
 import { boonChoice, fillRival } from '../game/events.js';
+import * as sfx from '../audio.js';
+import { PHYS, VS } from '../game/chariot.js';
 
 // After 3 losses on a race, quietly ease its rivals a little more with each further loss.
 export function easedConfig(cfg, losses) {
@@ -36,7 +38,8 @@ export class RaceScene {
     this.boon = game.boons[raceIndex];
     this.race = createRace(this.cfg, game.playerFaction, Date.now(), { boon: this.boon });
     this.boonLabel = this.boon ? fillRival(boonChoice(this.boon).label, this.boon.rival) : '';
-    this.bg = buildBackground();
+    this.bg = buildBackground(this.cfg.site);
+    this.hint = this.race.site?.hint ?? '';
     this.clock = 0;
     this.paused = false;
     this.message = null;
@@ -50,6 +53,9 @@ export class RaceScene {
     this.bubbleCooldown = 0;
     // Shown once before the first race of a new game; also available from the pause menu.
     this.howTo = raceIndex === 0 && !game.seenHowTo;
+    this.cracks = new Map(this.race.chariots.map((c) => [c, 0]));
+    this.lastPlace = 0;
+    this.jeerT = 0; // boos follow the gasp when you crash
   }
 
   onBlur() { if (this.race.phase !== 'done') this.paused = true; }
@@ -74,6 +80,7 @@ export class RaceScene {
 
     updateRace(this.race, playerControls(), dt);
     for (const e of this.race.events) this.onEvent(e);
+    this.sounds();
     this.race.events.length = 0;
     if (this.message) { this.message.t -= dt; if (this.message.t <= 0) this.message = null; }
     this.cheer = Math.max(0, this.cheer - dt * 0.6);
@@ -84,6 +91,26 @@ export class RaceScene {
     if (this.race.phase === 'done') this.game.go('results', { race: this.race, raceIndex: this.raceIndex, bg: this.bg });
   }
 
+  distToPlayer(c) { const p = this.race.player; return Math.hypot(c.x - p.x, c.y - p.y); }
+
+  // Continuous sounds, asked for every frame: the crowd's murmur, your team's hooves, and
+  // a crack for every whip stroke (rivals' quieter with distance).
+  sounds() {
+    const race = this.race, p = race.player;
+    sfx.crowd(0.12 + this.cheer * 0.3);
+    if (race.phase !== 'countdown' && !p.crashed) sfx.hooves(Math.min(1, p.speed / (PHYS.baseTop * PHYS.whipMul)));
+    for (const c of race.chariots) {
+      if (c.cracks !== this.cracks.get(c)) {
+        this.cracks.set(c, c.cracks);
+        sfx.crack(c.isPlayer ? 1 : 0.4 * (1 - Math.min(1, this.distToPlayer(c) / 80)));
+      }
+    }
+    if (this.jeerT > 0 && (this.jeerT -= 1 / 60) <= 0) sfx.jeer(0.8);
+    // Losing a place (other than by crashing) draws a few boos.
+    if (race.phase === 'running' && this.lastPlace && p.place > this.lastPlace && !p.crashed && !p.finished) sfx.jeer(0.35);
+    this.lastPlace = p.place;
+  }
+
   onEvent(e) {
     const say = (s, sub, t = 1.4) => (this.message = { s, sub, t });
     const mine = e.who?.isPlayer;
@@ -91,8 +118,16 @@ export class RaceScene {
       const colour = FACTIONS[this.game.playerFaction].label;
       const greenBlue = ['prasina', 'veneta'].includes(this.game.playerFaction);
       this.marcus(`${MARCUS.start} ${(greenBlue ? MARCUS.startGreenBlue : MARCUS.startOther).replace('{colour}', colour)}`, 3);
+    } else if (e.type === 'bump') {
+      const p = this.race.player;
+      if ((e.a === p || e.b === p) && e.speed > 3 * VS) { sfx.bump(Math.min(1, e.speed / (10 * VS))); this.game.shake(e.speed / VS * 0.4); }
     } else if (e.type === 'crash') {
       say('NAVFRAGIVM!', mine ? 'You crashed' : FACTIONS[e.who.faction].name);
+      const near = 1 - Math.min(1, this.distToPlayer(e.who) / 60);
+      sfx.crash(mine ? 1 : 0.3 + 0.5 * near);
+      if (mine) this.jeerT = HUSH_TIME;
+      this.game.shake(mine ? 9 : 3 * near);
+      if (!mine) sfx.roar(0.7);
       this.fans[e.who.faction].slump = 2;
       if (mine) {
         this.hushT = HUSH_TIME;
@@ -109,12 +144,14 @@ export class RaceScene {
       this.cheer = 0.6;
       this.waveT = 0;
       this.shout('IO!');
+      sfx.roar(0.8);
       this.marcus(MARCUS.finalLap, 3);
     } else if (e.type === 'overtake') {
       this.fans[e.who.faction].cheer = 1.5;
       if (mine) {
         this.cheer = Math.max(this.cheer, 0.4);
         this.shout('EVGE!');
+        sfx.roar(0.5);
         this.marcus(MARCUS.overtake[Math.floor(Math.random() * MARCUS.overtake.length)], 2);
       }
     } else if (e.type === 'lead') {
@@ -124,7 +161,8 @@ export class RaceScene {
       say(mine ? 'VICTORIA!' : 'FINIS', mine ? '' : `${FACTIONS[e.who.faction].name} wins`, 3);
       this.cheer = 1;
       this.fans[e.who.faction].cheer = 4;
-      if (mine) { this.waveT = 0; this.shout(`${FACTIONS[e.who.faction].name}!`); }
+      if (mine) { this.waveT = 0; this.shout(`${FACTIONS[e.who.faction].name}!`); sfx.fanfare(); sfx.roar(1); }
+      else sfx.jeer(0.6);
     }
   }
 
@@ -181,12 +219,13 @@ export class RaceScene {
 
     if (race.phase === 'countdown') {
       const n = Math.ceil(race.countdown);
-      panel(ctx, 56, 23, 80, this.boonLabel ? 31 : 26);
+      panel(ctx, 56, 23, 80, 26 + (this.hint ? 3.6 : 0) + (this.boonLabel ? 5 : 0));
       text(ctx, `RACE ${roman(this.raceIndex + 1)} OF ${roman(this.game.races.length)}`, 96, 28.5, 2.2, COL.terra);
       text(ctx, this.cfg.name, 96, 33.5, 5.5, COL.black);
       text(ctx, `${roman(race.laps)} LAPS`, 96, 39, 2.6, COL.terra);
       if (this.cfg.flavor) text(ctx, this.cfg.flavor, 96, 42.8, 2.3, COL.black, 'center', 400);
-      if (this.boonLabel) text(ctx, `Your choice: ${this.boonLabel}`, 96, 48, 2.3, COL.terra, 'center', 700);
+      if (this.hint) text(ctx, this.hint, 96, 46.4, 2.3, COL.olive, 'center', 700);
+      if (this.boonLabel) text(ctx, `Your choice: ${this.boonLabel}`, 96, this.hint ? 51.6 : 48, 2.3, COL.terra, 'center', 700);
       if (n <= COUNTDOWN) bannerText(ctx, roman(n), 96, 72, 14);
       ctx.fillStyle = 'rgba(29,26,22,0.8)';
       ctx.fillRect(40, 98, 112, 6);

@@ -21,6 +21,7 @@ Then open <http://localhost:8000>.
 | ↓ (S) | Rein in: brake, recovers stamina faster |
 | P / Esc | Pause (H from the pause menu shows how to race) |
 | T (title screen) | Practice: a training ground with lessons |
+| M | Mute / unmute (also the speaker icon, bottom right; remembered between visits) |
 
 ## Debug
 
@@ -45,5 +46,9 @@ Race laps and AI difficulty live in `RACES` in `js/config.js`. Handling constant
 Interlude events, their stories and their effects are in `EVENTS` in `js/game/events.js`; the effect lines shown to the player are generated from the numbers. Their illustrations are in `js/render/vignettes.js`. Set `ENABLE_INTERLUDES` to `false` to skip them.
 
 Faction traits (small bonuses and drawbacks, for the player and rival chariots alike) are in `FACTIONS` in `js/game/factions.js`; the lines on the faction-select banners are generated from them.
+
+Each race's venue (`site` in `RACES`) sets its palette, decoration and track quirk in `SITES` in `js/game/sites.js`: soft turf at Lugdunum's outer edge, sand drifts at Carthago, a fast hard-packed track at Roma.
+
+All sound is synthesized in `js/audio.js` (no audio files); it starts on the first key press or click.
 
 Mosaic fineness is `SCALE` in `js/game/track-geom.js`: the grid is 192×108 × `SCALE` tiles. The track and speeds scale with it, but chariot sprites stay the same number of tiles, so a higher `SCALE` means relatively smaller chariots. `SPEED_MUL` in `chariot.js` sets overall pace relative to the track.
