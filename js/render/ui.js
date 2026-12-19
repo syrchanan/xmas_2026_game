@@ -1,6 +1,7 @@
 // Full-resolution UI drawn over the mosaic. Coordinates are in buffer units (192×108);
 // the caller scales the context by the tile size.
 import { roman } from '../util.js';
+import { PHYS } from '../game/chariot.js';
 
 export const COL = {
   cream: '#efe6d2', marble: '#e3d6bb', terra: '#b5563a', ochre: '#c8902e',
@@ -91,22 +92,54 @@ function bar(ctx, x, y, w, h, frac, color) {
   ctx.fillRect(x, y, w * Math.max(0, Math.min(1, frac)), h);
 }
 
-export function hud(ctx, race, clock) {
+export function hud(ctx, race, clock, { practice = false } = {}) {
   const p = race.player;
 
-  panel(ctx, 2, 2, 46, 13, { meander: false });
-  const lap = Math.min(p.lapsCompleted + 1, race.laps);
-  text(ctx, 'LAP', 5, 5.6, 3, COL.terra, 'left');
-  text(ctx, `${roman(lap)} / ${roman(race.laps)}`, 13, 5.6, 4, COL.black, 'left');
-  text(ctx, 'STAMINA', 5, 10.4, 2.2, COL.terra, 'left');
-  const flash = p.exhausted && Math.floor(clock * 4) % 2;
-  bar(ctx, 18, 9.4, 27, 2, p.stamina, flash ? COL.red : p.exhausted ? '#8a6a3a' : COL.ochre);
-  if (p.skid > 0.05) {
-    text(ctx, 'SKID', 5, 13.4, 2.2, COL.red, 'left');
-    bar(ctx, 18, 12.6, 27, 1.4, p.skid, p.skid > 0.65 && Math.floor(clock * 8) % 2 ? COL.black : COL.red);
+  panel(ctx, 2, 2, 46, 17, { meander: false });
+  if (practice) text(ctx, 'PRACTICE', 5, 5.6, 3.4, COL.terra, 'left');
+  else {
+    const lap = Math.min(p.lapsCompleted + 1, race.laps);
+    text(ctx, 'LAP', 5, 5.6, 3, COL.terra, 'left');
+    text(ctx, `${roman(lap)} / ${roman(race.laps)}`, 13, 5.6, 4, COL.black, 'left');
   }
+  text(ctx, 'STAMINA', 5, 10.4, 2.2, COL.terra, 'left');
+  // Flashes when there isn't enough left to crack the whip.
+  const flash = p.stamina < PHYS.crackCost * 0.5 && Math.floor(clock * 4) % 2;
+  const tired = p.stamina < PHYS.tired;
+  bar(ctx, 18, 9.4, 27, 2, p.stamina, flash ? COL.red : tired ? '#a8703a' : COL.ochre);
+  // The line below which the horses tire.
+  ctx.fillStyle = COL.black;
+  ctx.fillRect(18 + 27 * PHYS.tired - 0.15, 8.8, 0.3, 3.2);
+  if (p.skid > 0.05) {
+    text(ctx, 'SKID', 5, 13.6, 2.2, COL.red, 'left');
+    bar(ctx, 18, 12.9, 27, 1.4, p.skid, p.skid > 0.65 && Math.floor(clock * 8) % 2 ? COL.black : COL.red);
+  }
+  if (p.drafting) text(ctx, 'DRAFTING · recovering', 18, 16.6, 2, COL.lapis, 'left', 400);
 
-  panel(ctx, 158, 2, 32, 13, { meander: false });
-  text(ctx, roman(p.place || 1), 172, 8.8, 8, p.place === 1 ? COL.lapis : COL.black, 'right', 900);
-  text(ctx, `/ ${roman(race.chariots.length)}`, 174, 9.6, 3.2, COL.terra, 'left');
+  if (!practice) {
+    panel(ctx, 158, 2, 32, 13, { meander: false });
+    text(ctx, roman(p.place || 1), 172, 8.8, 8, p.place === 1 ? COL.lapis : COL.black, 'right', 900);
+    text(ctx, `/ ${roman(race.chariots.length)}`, 174, 9.6, 3.2, COL.terra, 'left');
+  }
 }
+
+// Splits text into lines no wider than maxW for the context's current font.
+export function wrapLines(ctx, str, maxW) {
+  const lines = [];
+  for (const para of str.split('\n')) {
+    let line = '';
+    for (const word of para.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxW) { lines.push(line); line = word; }
+      else line = next;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+const BOOK_FONT = '"EB Garamond", Georgia, serif';
+
+// book: a readable text face for longer passages (Cinzel has no lowercase or italic).
+export const setFont = (ctx, size, { weight = 400, italic = false, book = false } = {}) =>
+  (ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${book ? BOOK_FONT : FONT}`);

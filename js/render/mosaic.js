@@ -7,14 +7,16 @@ const MAX_BACKING_W = 2560;
 
 const abgr = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
 
+// Fixed per-tile brightness jitter (±4%) so the floor looks hand-laid without flickering.
+export const tileJitter = (x, y) => 0.96 + 0.08 * hash2(x, y, 7);
+
 export class Mosaic {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.prev = new Int32Array(W * H);
-    // Fixed per-tile brightness jitter (±4%) so the floor looks hand-laid without flickering.
     this.jitter = new Float32Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.jitter[y * W + x] = 0.96 + 0.08 * hash2(x, y, 7);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.jitter[y * W + x] = tileJitter(x, y);
     this.resize();
   }
 
@@ -60,6 +62,25 @@ export class Mosaic {
         }
       }
     }
+    this.ctx.putImageData(this.img, 0, 0);
+  }
+
+  // Tiles at arbitrary (fractional) tile positions, for the reveal animation.
+  // xs/ys are in tile units; cols are 0xRRGGBB.
+  presentTiles(n, xs, ys, cols) {
+    const { T, grout, u32 } = this;
+    const s = T - grout;
+    const PW = W * T, PH = H * T;
+    u32.fill(abgr((GROUT >> 16) & 255, (GROUT >> 8) & 255, GROUT & 255));
+    for (let k = 0; k < n; k++) {
+      const x0 = Math.round(xs[k] * T), y0 = Math.round(ys[k] * T);
+      if (x0 >= PW || y0 >= PH || x0 + s <= 0 || y0 + s <= 0) continue;
+      const c = cols[k];
+      const col = abgr((c >> 16) & 255, (c >> 8) & 255, c & 255);
+      const xa = Math.max(0, x0), xb = Math.min(PW, x0 + s);
+      for (let row = Math.max(0, y0); row < Math.min(PH, y0 + s); row++) u32.fill(col, row * PW + xa, row * PW + xb);
+    }
+    this.prev.fill(-1); // the next grid present must redraw everything
     this.ctx.putImageData(this.img, 0, 0);
   }
 }

@@ -4,10 +4,10 @@ A browser chariot-racing game in a "living mosaic" style. See `DESIGN.md` for th
 
 ## Run locally
 
-ES modules need a server:
+ES modules need a server. This one turns off browser caching so edits show up on a normal reload:
 
 ```sh
-python3 -m http.server
+python3 tools/serve.py
 ```
 
 Then open <http://localhost:8000>.
@@ -17,9 +17,10 @@ Then open <http://localhost:8000>.
 | Key | Action |
 |---|---|
 | ← / → (A / D) | Steer |
-| ↑ (W) / Space | Whip: faster, drains stamina |
+| ↑ (W) / Space | Crack the whip: a short surge for a chunk of stamina. Tap for single cracks, hold to keep cracking |
 | ↓ (S) | Rein in: brake, recovers stamina faster |
-| P / Esc | Pause |
+| P / Esc | Pause (H from the pause menu shows how to race) |
+| T (title screen) | Practice: a training ground with lessons |
 
 ## Debug
 
@@ -27,7 +28,13 @@ Add `?debug=1` to the URL (or set `DEBUG` in `js/config.js`):
 
 - Checkpoints and the AI racing lines are drawn on the track.
 - **F** during a race hands the player the win (jumps to the results screen).
-- `?debug=1&race=3` starts at a given race (1–3).
+- **R** on the title screen or during a race jumps to the prize ceremony and reveal.
+- `?debug=1&race=3` starts at a given race (1–3); `?debug=1&reveal=1` starts at the ceremony; `?debug=1&practice=1` opens the practice ground.
+- Enter or a click skips ahead through the ceremony.
+
+## Reveal content
+
+The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`) are plain text.
 
 ## Tuning
 

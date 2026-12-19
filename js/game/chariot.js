@@ -9,21 +9,29 @@ export const VS = SCALE * SPEED_MUL;
 export const PHYS = {
   baseTop: 18 * VS,     // tiles/s
   whipMul: 1.3,
-  exhaustMul: 0.8,
   accel: 8 * VS,
   whipAccel: 12 * VS,
   brakeDecel: 20 * VS,
   drag: 4 * VS,
-  steerMax: 2.6,        // rad/s at full lock
+  steerMax: 2.6,        // rad/s at full lock, at low speed
+  steerHighSpeed: 0.8,  // fraction of steerMax left at whip speed (less agile when fast)
   steerRate: 6,         // how fast steering input ramps (1/s); makes key taps gentle
   aSafe: 28 * SCALE * SPEED_MUL ** 2, // lateral accel (v·ω) above which the skid meter builds
-  skidGain: 1.4,
+  // Holding full lock through a whole turn at top speed should end in a crash (≈1.7s).
+  skidGain: 2.7,
   skidDecay: 0.8,
-  scrub: 0.3,           // speed lost per unit of excess lateral accel
-  drain: 0.25,          // stamina/s while whipping
-  recover: 0.05,
-  recoverBrake: 0.16,
-  exhaustRecoverAt: 0.25,
+  scrub: 0.15,          // speed lost per unit of excess lateral accel
+  // Each crack buys a short surge for a chunk of stamina; holding the key re-cracks as each surge ends.
+  crackCost: 0.2,
+  surge: 0.9,           // seconds of whip speed per crack
+  crackCooldown: 0.35,
+  recover: 0.05,        // stamina/s while cruising
+  recoverBrake: 0.16,   // reining in restores stamina fastest
+  recoverDraft: 0.1,    // extra while tucked in behind a rival
+  draftSpeed: 1.02,
+  tired: 0.3,           // below this stamina the horses fade: slower, and less grip
+  tiredSpeed: 0.8,      // top-speed factor at empty
+  tiredGrip: 0.85,      // grip factor at empty
   pushDecay: 5,
 };
 
@@ -36,8 +44,9 @@ export function createChariot(o) {
     color: o.color,
     isPlayer: !!o.isPlayer,
     x: o.x, y: o.y, heading: o.heading || 0,
-    speed: 0, stamina: 1, exhausted: false,
-    steer: 0, omega: 0, lat: 0, skid: 0, whipping: false,
+    speed: 0, stamina: 1,
+    steer: 0, omega: 0, lat: 0, skid: 0,
+    surge: 0, crackCooldown: 0, cracks: 0, drafting: false,
     pushX: 0, pushY: 0,
     crashed: false, crashTimer: 0, crashVX: 0, crashVY: 0, spin: 0, crashTime: 0,
     out: false, ghost: 0,
@@ -52,34 +61,57 @@ export function circles(c) {
   return [[c.x + hx, c.y + hy], [c.x - hx, c.y - hy]];
 }
 
+// 0 when fresh, rising to 1 as stamina runs from the tired line down to empty.
+export const tiredness = (c) => Math.max(0, 1 - c.stamina / PHYS.tired);
+export const isTired = (c) => c.stamina < PHYS.tired;
+export const isWhipping = (c) => c.surge > 0;
+
 export function topSpeed(c) {
-  return PHYS.baseTop * c.topSpeedMul * c.boost * (c.exhausted ? PHYS.exhaustMul : 1);
+  const fade = 1 - (1 - PHYS.tiredSpeed) * tiredness(c);
+  return PHYS.baseTop * c.topSpeedMul * c.boost * fade * (c.drafting ? PHYS.draftSpeed : 1);
 }
 
-// ctrl: { steer: -1..1, whip: bool, brake: bool }
+export function gripOf(c) {
+  return c.grip * (1 - (1 - PHYS.tiredGrip) * tiredness(c));
+}
+
+// Steering authority falls off above half speed, so the chariot is less agile when fast.
+export function maxTurnRate(c) {
+  const P = PHYS;
+  const lowSpeed = Math.min(1, 0.35 + c.speed / (8 * VS)); // can still turn when nearly stopped
+  const f = clamp((c.speed - P.baseTop * 0.5) / (P.baseTop * P.whipMul - P.baseTop * 0.5), 0, 1);
+  return P.steerMax * lowSpeed * (1 - (1 - P.steerHighSpeed) * f);
+}
+
+// ctrl: { steer: -1..1, crack: bool (pressed this step), whipHeld: bool, brake: bool }
 export function updateChariot(c, ctrl, dt) {
   const P = PHYS;
-  const whip = ctrl.whip && !c.exhausted && c.stamina > 0 && !ctrl.brake;
-  c.whipping = whip;
+  if (c.crackCooldown > 0) c.crackCooldown -= dt;
+  const wantCrack = ctrl.crack || (ctrl.whipHeld && c.surge < 0.1);
+  if (wantCrack && !ctrl.brake && c.crackCooldown <= 0 && c.stamina >= P.crackCost * 0.5) {
+    c.stamina = Math.max(0, c.stamina - P.crackCost);
+    c.surge = P.surge;
+    c.crackCooldown = P.crackCooldown;
+    c.cracks++;
+  }
+  if (ctrl.brake) c.surge = 0;
+  const whip = c.surge > 0;
+  if (whip) c.surge -= dt;
+
   const top = topSpeed(c);
   const target = ctrl.brake ? 0 : top * (whip ? P.whipMul : 1);
   if (c.speed < target) c.speed = Math.min(target, c.speed + (whip ? P.whipAccel : P.accel) * dt);
   else c.speed = Math.max(target, c.speed - (ctrl.brake ? P.brakeDecel : P.drag) * dt);
 
-  if (whip) c.stamina -= P.drain * dt;
-  else c.stamina += (ctrl.brake ? P.recoverBrake : P.recover) * dt;
+  if (!whip) c.stamina += ((ctrl.brake ? P.recoverBrake : P.recover) + (c.drafting ? P.recoverDraft : 0)) * dt;
   c.stamina = clamp(c.stamina, 0, 1);
-  if (c.stamina <= 0) c.exhausted = true;
-  if (c.exhausted && c.stamina >= P.exhaustRecoverAt) c.exhausted = false;
 
   const rate = (ctrl.steerRate ?? P.steerRate) * dt;
   c.steer += clamp(ctrl.steer - c.steer, -rate, rate);
 
-  // Some turning even when nearly stopped so a chariot can't get stuck nose-first on a wall.
-  const lowSpeed = Math.min(1, 0.35 + c.speed / (8 * VS));
-  const omegaDes = c.steer * P.steerMax * lowSpeed;
+  const omegaDes = c.steer * maxTurnRate(c);
   const latDes = Math.abs(c.speed * omegaDes);
-  const aSafe = P.aSafe * c.grip;
+  const aSafe = P.aSafe * gripOf(c);
   let omega = omegaDes;
   if (latDes > aSafe) {
     c.skid += (latDes / aSafe - 1) * P.skidGain * dt;
@@ -110,6 +142,7 @@ export function crashChariot(c, time, rng) {
   c.speed = 0;
   c.skid = 0;
   c.steer = 0;
+  c.surge = 0;
   c.crashTime = time;
 }
 

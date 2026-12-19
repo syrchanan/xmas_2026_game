@@ -2,29 +2,58 @@ import { createRace, updateRace, forceWin, COUNTDOWN } from '../game/race.js';
 import { FACTIONS } from '../game/factions.js';
 import { buildBackground, drawFrame } from '../render/track.js';
 import { hud, bannerText, text, panel, COL } from '../render/ui.js';
+import { drawHowTo } from '../render/howto.js';
 import { input, playerControls } from '../input.js';
 import { roman } from '../util.js';
+
+// After 3 losses on a race, quietly ease its rivals a little more with each further loss.
+export function easedConfig(cfg, losses) {
+  const n = Math.min(4, Math.max(0, losses - 2));
+  if (!n) return cfg;
+  const ai = cfg.ai;
+  return {
+    ...cfg,
+    ai: {
+      skill: Math.max(0.2, ai.skill - 0.08 * n),
+      aggression: ai.aggression * (1 - 0.2 * n),
+      topSpeedMul: ai.topSpeedMul * (1 - 0.025 * n),
+    },
+  };
+}
 
 export class RaceScene {
   constructor(game, { raceIndex }) {
     this.game = game;
     this.raceIndex = raceIndex;
-    this.cfg = game.races[raceIndex];
+    this.cfg = easedConfig(game.races[raceIndex], game.losses[raceIndex]);
     this.race = createRace(this.cfg, game.playerFaction);
     this.bg = buildBackground();
     this.clock = 0;
     this.paused = false;
     this.message = null;
     this.cheer = 0;
+    // Shown once before the first race of a new game; also available from the pause menu.
+    this.howTo = raceIndex === 0 && !game.seenHowTo;
   }
 
   onBlur() { if (this.race.phase !== 'done') this.paused = true; }
 
   update(dt) {
+    if (this.howTo) {
+      if (input.wasPressed('Enter', 'Escape', 'KeyH') || input.click) {
+        this.howTo = false;
+        this.game.seenHowTo = true;
+      }
+      return;
+    }
     if (input.wasPressed('Escape', 'KeyP')) this.paused = !this.paused;
-    if (this.paused) return;
+    if (this.paused) {
+      if (input.wasPressed('KeyH')) this.howTo = true;
+      return;
+    }
     this.clock += dt;
     if (this.game.debug && input.wasPressed('KeyF')) forceWin(this.race);
+    if (this.game.debug && input.wasPressed('KeyR')) return this.game.go('reveal', {});
 
     updateRace(this.race, playerControls(), dt);
     for (const e of this.race.events) this.onEvent(e);
@@ -61,9 +90,11 @@ export class RaceScene {
 
     if (race.phase === 'countdown') {
       const n = Math.ceil(race.countdown);
-      panel(ctx, 66, 25, 60, 19);
-      text(ctx, this.cfg.name, 96, 32, 5.5, COL.black);
-      text(ctx, `${roman(race.laps)} LAPS`, 96, 38, 2.8, COL.terra);
+      panel(ctx, 56, 23, 80, 26);
+      text(ctx, `RACE ${roman(this.raceIndex + 1)} OF ${roman(this.game.races.length)}`, 96, 28.5, 2.2, COL.terra);
+      text(ctx, this.cfg.name, 96, 33.5, 5.5, COL.black);
+      text(ctx, `${roman(race.laps)} LAPS`, 96, 39, 2.6, COL.terra);
+      if (this.cfg.flavor) text(ctx, this.cfg.flavor, 96, 42.8, 2.3, COL.black, 'center', 400);
       if (n <= COUNTDOWN) bannerText(ctx, roman(n), 96, 72, 14);
       ctx.fillStyle = 'rgba(29,26,22,0.8)';
       ctx.fillRect(40, 98, 112, 6);
@@ -80,9 +111,11 @@ export class RaceScene {
     if (this.paused) {
       ctx.fillStyle = 'rgba(29,26,22,0.55)';
       ctx.fillRect(0, 0, 192, 108);
-      panel(ctx, 66, 40, 60, 24);
-      text(ctx, 'PAVSA', 96, 49, 7);
-      text(ctx, 'Press P to resume', 96, 57, 2.8, COL.terra);
+      panel(ctx, 66, 38, 60, 28);
+      text(ctx, 'PAVSA', 96, 47, 7);
+      text(ctx, 'P to resume', 96, 55, 2.8, COL.terra);
+      text(ctx, 'H: how to race', 96, 59.5, 2.8, COL.terra);
     }
+    if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to take your place');
   }
 }

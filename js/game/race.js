@@ -4,7 +4,7 @@ import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from '.
 import { createAI, aiControl } from './ai.js';
 import { collideWalls, collideChariots, collideWrecks, WRECK_R } from './collisions.js';
 import {
-  project, pointAt, tangentAt, segLen, progressOf, CHECKPOINTS, N_CP,
+  project, pointAt, tangentAt, segLen, progressOf, trackGap, CHECKPOINTS, N_CP,
   FINISH_X, CY, R_IN, R_OUT, SCALE,
 } from './track-geom.js';
 
@@ -16,7 +16,8 @@ const PLAYER_SLOT = 1;
 const END_DELAY = 2.5;
 const CP_WINDOW = 0.25;
 
-export function createRace(cfg, playerFaction, seed = Date.now()) {
+// opts.demo: no countdown (title-screen background race; the caller drives the player chariot).
+export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
   const rng = mulberry32(seed);
   const chariots = [];
   const ais = [];
@@ -54,9 +55,10 @@ export function createRace(cfg, playerFaction, seed = Date.now()) {
     cfg, laps: cfg.laps, rng,
     chariots, ais, player, playerAuto,
     wrecks: [], obstacles: [],
-    phase: 'countdown', countdown: COUNTDOWN, time: 0,
+    phase: opts.demo ? 'running' : 'countdown', countdown: opts.demo ? 0 : COUNTDOWN, time: 0,
     leaderLaps: 0, finishOrder: [], order: chariots.slice(),
     endTimer: 0, events: [],
+    dust: [],
   };
 }
 
@@ -69,6 +71,7 @@ export function updateRace(race, playerCtrl, dt) {
   if (race.phase === 'done') return;
   race.time += dt;
 
+  updateDrafting(race);
   race.obstacles = race.wrecks.concat(
     race.chariots.filter((c) => c.crashed).map((c) => ({ x: c.x, y: c.y, owner: c }))
   );
@@ -102,6 +105,7 @@ export function updateRace(race, playerCtrl, dt) {
   for (const c of race.chariots) if (!c.out) updateLap(race, c);
   rubberBand(race);
   rank(race);
+  updateDust(race, dt);
 
   if (race.phase === 'running') {
     const winner = race.finishOrder[0];
@@ -113,6 +117,44 @@ export function updateRace(race, playerCtrl, dt) {
     race.endTimer -= dt;
     if (race.endTimer <= 0) race.phase = 'done';
   }
+}
+
+// Tucked in close behind another chariot: faster stamina recovery and a little slipstream.
+const DRAFT_MIN = 3, DRAFT_MAX = 14, DRAFT_SIDE = 4;
+function updateDrafting(race) {
+  const live = race.chariots.filter((c) => !c.out && !c.crashed);
+  const prs = live.map((c) => project(c.x, c.y));
+  live.forEach((c, i) => {
+    c.drafting = live.some((o, j) => {
+      if (o === c) return false;
+      const gap = trackGap(prs[i], prs[j]);
+      return gap > DRAFT_MIN && gap < DRAFT_MAX && Math.abs(prs[j].d - prs[i].d) < DRAFT_SIDE;
+    });
+  });
+}
+
+// Sand kicked up by skidding (a warning) and by crashes. Purely cosmetic.
+const MAX_DUST = 400;
+function updateDust(race, dt) {
+  for (const c of race.chariots) {
+    if (c.out) continue;
+    const amount = c.crashed ? 1.2 : c.skid > 0.3 ? c.skid : 0;
+    if (!amount) continue;
+    let n = amount * 40 * dt;
+    const hx = Math.cos(c.heading), hy = Math.sin(c.heading);
+    while (n > 0 && race.dust.length < MAX_DUST) {
+      if (n < 1 && Math.random() > n) break;
+      n -= 1;
+      const side = (Math.random() - 0.5) * 5;
+      race.dust.push({
+        x: c.x - hx * 3 - hy * side, y: c.y - hy * 3 + hx * side,
+        vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4,
+        life: 0.5 + Math.random() * 0.5,
+      });
+    }
+  }
+  for (const p of race.dust) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  race.dust = race.dust.filter((p) => p.life > 0);
 }
 
 function crash(race, c, cause) {
@@ -158,6 +200,7 @@ function updateLap(race, c) {
         c.lapsCompleted++;
         if (c.lapsCompleted > race.leaderLaps) {
           race.leaderLaps = c.lapsCompleted;
+          race.lapMarkTime = race.time;
           if (race.leaderLaps === race.laps - 1) race.events.push({ type: 'finalLap' });
         }
         if (c.lapsCompleted >= race.laps && !c.finished) {

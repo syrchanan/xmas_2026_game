@@ -1,6 +1,6 @@
 import { clamp, angleDiff } from '../util.js';
 import { project, pointAt, isArc, segLen, wrapT, trackGap, R_IN, R_OUT, LS, SCALE } from './track-geom.js';
-import { PHYS, topSpeed, VS } from './chariot.js';
+import { PHYS, topSpeed, gripOf, maxTurnRate, VS } from './chariot.js';
 
 const LANE_MIN = R_IN + 4;
 const LANE_MAX = R_OUT - 3.5;
@@ -38,7 +38,7 @@ export function createAI(c, params, laneBase, rng) {
 // The racing line for a lane is a stadium at constant d: pure pursuit on it is exact on the arcs.
 export function aiControl(ai, race, dt) {
   const c = ai.c;
-  if (race.time < ai.react) return { steer: 0, whip: false, brake: false };
+  if (race.time < ai.react) return { steer: 0, crack: false, brake: false };
   const pr = project(c.x, c.y);
   const tw = wrapT(pr.t);
 
@@ -130,14 +130,13 @@ export function aiControl(ai, race, dt) {
   const dx = tgt.x - c.x, dy = tgt.y - c.y;
   const Ld = Math.hypot(dx, dy) || 1;
   const alpha = angleDiff(Math.atan2(dy, dx), c.heading);
-  const lowSpeed = Math.min(1, 0.35 + c.speed / (8 * VS));
   let steer;
   if (c.speed < 3 * VS) steer = clamp(alpha * 2, -1, 1);
-  else steer = clamp((2 * c.speed * Math.sin(alpha)) / Ld / (PHYS.steerMax * lowSpeed), -1, 1);
+  else steer = clamp((2 * c.speed * Math.sin(alpha)) / Ld / maxTurnRate(c), -1, 1);
 
   // Speed: hit the corner at a safe speed for this lane, whip on the straights.
   const margin = 0.68 + 0.28 * ai.skill;
-  let vArc = Math.sqrt(PHYS.aSafe * c.grip * margin * ai.lane) * Math.sqrt(ai.mistake);
+  let vArc = Math.sqrt(PHYS.aSafe * gripOf(c) * margin * ai.lane) * Math.sqrt(ai.mistake);
   const onArc = isArc(tw);
   const distToArc = onArc ? 0 : (1 - (tw - seg)) * LS;
   let vAllowed = onArc ? vArc : Math.sqrt(vArc * vArc + 2 * AI_BRAKE * Math.max(0, distToArc - 2));
@@ -148,6 +147,7 @@ export function aiControl(ai, race, dt) {
   const finalLap = c.lapsCompleted >= race.laps - 1;
   const reserve = finalLap ? 0 : ai.skill * 0.4;
   const brake = c.speed > vAllowed + 0.4 * VS;
-  const whip = !ai.cooldown && !brake && !onArc && vAllowed > top + 0.3 * VS && c.stamina > reserve;
-  return { steer, whip, brake, steerRate: 10 };
+  const wantWhip = !ai.cooldown && !brake && !onArc && vAllowed > top + 0.3 * VS && c.stamina > reserve + PHYS.crackCost * 0.5;
+  // Crack again just as the previous surge runs out.
+  return { steer, crack: wantWhip && c.surge < 0.1, brake, steerRate: 10 };
 }

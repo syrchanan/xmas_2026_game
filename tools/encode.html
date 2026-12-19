@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Encode config strings</title>
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+    textarea { width: 100%; min-height: 8rem; font: inherit; }
+    output { display: block; word-break: break-all; background: #f3efe6; padding: .75rem; min-height: 1.5rem; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <h1>Encode a string for <code>GIFT</code> in js/config.js</h1>
+  <p>Type or paste text (any characters, including — and …). Copy the base64 below into the config, inside quotes.</p>
+  <textarea id="in" autofocus></textarea>
+  <p><button id="copy">Copy</button></p>
+  <output id="out"></output>
+  <script>
+    // UTF-8 safe: plain btoa() throws on characters outside Latin-1.
+    const enc = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+    const input = document.getElementById('in'), out = document.getElementById('out');
+    input.addEventListener('input', () => (out.textContent = enc(input.value)));
+    document.getElementById('copy').onclick = () => navigator.clipboard.writeText(out.textContent);
+  </script>
+</body>
+</html>

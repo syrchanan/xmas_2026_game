@@ -17,16 +17,20 @@ export class ResultsScene {
     this.raceIndex = raceIndex;
     this.bg = bg;
     this.won = race.player.place === 1;
+    this.last = raceIndex === game.races.length - 1;
+    if (!this.won) game.losses[raceIndex]++;
     this.clock = 0;
-    this.btn = { x: 76, y: 80, w: 40, h: 8 };
+    const bw = this.won && this.last ? 54 : 40;
+    this.btn = { x: 96 - bw / 2, y: 80, w: bw, h: 8 };
   }
 
   update(dt) {
     this.clock += dt;
     const go = input.wasPressed('Enter', 'Space') || (input.click && inRect(input.click, this.btn));
-    if (!go || this.clock < 0.4) return;
-    const next = this.won ? (this.raceIndex + 1) % this.game.races.length : this.raceIndex;
-    this.game.go('race', { raceIndex: next });
+    // A beat before accepting input, so a last whip crack on Space doesn't skip this screen.
+    if (!go || this.clock < 1) return;
+    if (this.won && this.last) return this.game.go('reveal', { race: this.race, bg: this.bg });
+    this.game.go('race', { raceIndex: this.won ? this.raceIndex + 1 : this.raceIndex });
   }
 
   render(buf) {
@@ -55,6 +59,6 @@ export class ResultsScene {
     });
 
     const hover = inRect(input.mouse, this.btn);
-    button(ctx, this.won ? 'CONTINUE' : 'RACE AGAIN', this.btn, hover);
+    button(ctx, !this.won ? 'RACE AGAIN' : this.last ? 'TO THE EMPEROR' : 'CONTINUE', this.btn, hover);
   }
 }

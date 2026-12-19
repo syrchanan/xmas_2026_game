@@ -3,11 +3,15 @@ import { Mosaic } from './render/mosaic.js';
 import { createBuffer } from './render/raster.js';
 import { initInput, input } from './input.js';
 import { UI_W } from './game/track-geom.js';
+import { TitleScene } from './scenes/title.js';
+import { FactionScene } from './scenes/faction.js';
 import { RaceScene } from './scenes/race.js';
 import { ResultsScene } from './scenes/results.js';
+import { RevealScene } from './scenes/reveal.js';
+import { PracticeScene } from './scenes/practice.js';
 
 const STEP = 1 / 60;
-const SCENES = { race: RaceScene, results: ResultsScene };
+const SCENES = { title: TitleScene, faction: FactionScene, race: RaceScene, results: ResultsScene, reveal: RevealScene, practice: PracticeScene };
 
 const params = new URLSearchParams(location.search);
 const debug = DEBUG || params.get('debug') === '1';
@@ -19,8 +23,11 @@ const buf = createBuffer();
 const game = {
   debug,
   races: RACES,
-  playerFaction: 'prasina', // faction select arrives in M2
+  playerFaction: 'prasina',
+  losses: RACES.map(() => 0),
   scene: null,
+  seenHowTo: false,
+  newGame() { this.losses = RACES.map(() => 0); },
   go(name, data) { this.scene = new SCENES[name](this, data); },
 };
 
@@ -42,8 +49,11 @@ function frame(now) {
   }
   if (steps === 8) acc = 0;
 
-  game.scene.render(buf);
-  mosaic.present(buf);
+  if (game.scene.present) game.scene.present(mosaic, buf);
+  else {
+    game.scene.render(buf);
+    mosaic.present(buf);
+  }
   const ctx = mosaic.ctx;
   const u = mosaic.canvas.width / UI_W; // UI units → backing pixels
   ctx.setTransform(u, 0, 0, u, 0, 0);
@@ -54,9 +64,12 @@ function frame(now) {
 
 async function boot() {
   // Wait briefly for Cinzel so the first frames aren't drawn in a fallback font.
-  await Promise.race([document.fonts.load('700 16px Cinzel'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-  const start = debug && params.has('race') ? Math.max(0, Math.min(RACES.length - 1, (parseInt(params.get('race'), 10) || 1) - 1)) : 0;
-  game.go('race', { raceIndex: start });
+  await Promise.race([Promise.all([document.fonts.load('700 16px Cinzel'), document.fonts.load('italic 16px "EB Garamond"')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  if (debug && params.has('reveal')) game.go('reveal', {});
+  else if (debug && params.has('practice')) game.go('practice', {});
+  else if (debug && params.has('race')) {
+    game.go('race', { raceIndex: Math.max(0, Math.min(RACES.length - 1, (parseInt(params.get('race'), 10) || 1) - 1)) });
+  } else game.go('title', {});
   last = performance.now();
   requestAnimationFrame(frame);
 }

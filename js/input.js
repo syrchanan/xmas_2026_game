@@ -42,7 +42,9 @@ export const input = {
 export function playerControls() {
   return {
     steer: (input.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (input.isDown('ArrowLeft', 'KeyA') ? 1 : 0),
-    whip: input.isDown('ArrowUp', 'KeyW', 'Space'),
+    // Tap for single cracks, or hold to keep cracking as each surge ends.
+    crack: input.wasPressed('ArrowUp', 'KeyW', 'Space'),
+    whipHeld: input.isDown('ArrowUp', 'KeyW', 'Space'),
     brake: input.isDown('ArrowDown', 'KeyS'),
   };
 }

@@ -43,3 +43,9 @@ export function roman(n) {
   for (const [v, s] of ROMAN) while (n >= v) { out += s; n -= v; }
   return out;
 }
+
+// Decodes a base64 config string (UTF-8).
+export function unseal(b64) {
+  const bin = atob(b64);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}

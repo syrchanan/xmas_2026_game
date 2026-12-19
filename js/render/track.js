@@ -25,11 +25,14 @@ const sc = (v) => Math.round(v * SCALE);
 const SPINA_HR = Math.round(R_IN - 0.5);
 const SPINA_X0 = AX + sc(3), SPINA_X1 = BX - sc(3);
 const SPINA_Y0 = CY - SPINA_HR, SPINA_Y1 = CY + SPINA_HR;
-const MK = Math.max(2, sc(2)); // lap-marker spacing
-const EGG_X = AX + sc(10), DOLPHIN_X = BX - sc(10) - 7 * MK;
+// Lap markers: seven eggs and seven dolphins in bronze frames that span the spina.
+const MK = 5; // one marker per 5 tiles (4-wide sprite + gap)
+const FRAME_W = 7 * MK + 3;
+const EGG_X = AX + sc(10), DOLPHIN_X = BX - sc(10) - FRAME_W;
+const MARK_BASE = CY + SPINA_HR - 2; // row of the pegs the markers sit on
 const MID_X = Math.round((AX + BX) / 2);
 const PULV_W = sc(25) | 1;
-const PULV = { x: Math.round(W / 2 - PULV_W / 2), y: sc(3), w: PULV_W, h: sc(12) };
+export const PULV = { x: Math.round(W / 2 - PULV_W / 2), y: sc(3), w: PULV_W, h: sc(12) };
 
 // Static layer, built once per race.
 export function buildBackground() {
@@ -110,11 +113,13 @@ function drawSpina(buf) {
   }
   // The euripus water channel along the spina.
   for (let x = SPINA_X0 + 3; x <= SPINA_X1 - 3; x++) px(buf, x, CY, PAL.lapis);
-  // Lap-marker frames.
-  rect(buf, EGG_X - 1, SPINA_Y0 + 1, 7 * MK + 1, SPINA_HR - 1, PAL.bronze);
-  rect(buf, DOLPHIN_X - 1, SPINA_Y0 + 1, 7 * MK + 1, SPINA_HR - 1, PAL.bronze);
-  // Small statues on the lower half.
-  for (const sx of [AX + sc(18), AX + sc(32), BX - sc(32), BX - sc(18)]) {
+  // Lap-marker frames: bronze border around a dark backing so the markers stand out.
+  for (const fx of [EGG_X, DOLPHIN_X]) {
+    rect(buf, fx, SPINA_Y0 + 1, FRAME_W, SPINA_Y1 - SPINA_Y0 - 1, PAL.bronze);
+    rect(buf, fx + 1, SPINA_Y0 + 2, FRAME_W - 2, SPINA_Y1 - SPINA_Y0 - 3, MARK_BG);
+  }
+  // Small statues on the lower half, clear of the marker frames.
+  for (const sx of [AX + sc(6), BX - sc(6)]) {
     px(buf, sx, CY + SPINA_HR - 2, PAL.gold);
     px(buf, sx, CY + SPINA_HR - 1, PAL.bronze);
   }
@@ -158,11 +163,15 @@ export function drawFrame(buf, bg, race, opts = {}) {
   for (const w of race.wrecks) drawWreck(buf, w);
   drawGates(buf, race);
 
+  for (const p of race.dust) px(buf, p.x, p.y, p.life > 0.45 ? DUST : DUST2);
+
   const list = race.chariots.filter((c) => !c.out).sort((a, b) => a.y - b.y);
   for (const c of list) drawChariot(buf, c, race, time);
 
   drawObelisk(buf);
   drawMappa(buf, race);
+  if (opts.emperor) drawEmperor(buf);
+  if (opts.prizes) drawPrizes(buf, opts.prizes.t);
   if (opts.debug) drawDebug(buf, race);
 }
 
@@ -176,19 +185,38 @@ function drawCrowd(buf, crowd, time, cheer) {
   }
 }
 
+const MARK_BG = hex('#3a3128');
+const EGG = hex('#fbf8f0'), EGG_SHADE = hex('#d8ccb2');
+const DOLPHIN = hex('#6fa3d6'), DOLPHIN_SHADE = PAL.lapis;
+// Spent dolphins are dimmed so the bright ones still to go are easy to count.
+const DOLPHIN_DOWN = hex('#4b4f58'), DOLPHIN_DOWN_SHADE = hex('#41444c');
+// Top-down, sitting on the peg; 'a' = main colour, 's' = shade.
+const EGG_SPRITE = ['.aa.', 'aaas', 'aaas', 'aaas', 'aaas', '.as.'];
+const DOLPHIN_SPRITE = ['.a..', 'aa..', 'aas.', '.aas', '.aas', '..as', '..a.', '.a.a']; // snout up, flukes down
+
+function sprite(buf, x, rows, a, sh, flip) {
+  const n = rows.length;
+  rows.forEach((row, i) => {
+    const y = MARK_BASE - n + (flip ? n - 1 - i : i);
+    for (let j = 0; j < row.length; j++) if (row[j] !== '.') px(buf, x + j, y, row[j] === 'a' ? a : sh);
+  });
+}
+
+// Like the real ones, they count the leader's laps: an egg is taken down and a dolphin turned
+// nose-down for each lap completed. The one that just changed flashes gold for a moment.
 function drawLapMarkers(buf, race) {
   const n = Math.min(race.laps, 7);
   const done = Math.min(race.leaderLaps, n);
+  const flash = race.phase === 'running' && race.time - (race.lapMarkTime ?? -9) < 1.6 && Math.floor(race.time * 6) % 2 === 0;
   for (let k = 0; k < n; k++) {
-    const ex = EGG_X + k * MK;
-    const eggH = Math.max(1, SPINA_HR - 3);
-    // Eggs are taken down as laps complete.
-    if (k >= done) { rect(buf, ex, SPINA_Y0 + 2, MK - 1, eggH, PAL.white); rect(buf, ex, SPINA_Y0 + 1, MK - 1, 1, PAL.cream); }
-    else rect(buf, ex, SPINA_Y0 + 2, MK - 1, eggH, PAL.black);
-    // Dolphins tip down, one per completed lap.
-    const dx = DOLPHIN_X + k * MK;
-    if (k >= done) rect(buf, dx, SPINA_Y0 + 1, MK - 1, SPINA_HR - 2, PAL.lapis);
-    else { rect(buf, dx, SPINA_Y0 + SPINA_HR - 2, MK, 1, PAL.lapis); px(buf, dx + MK - 1, SPINA_Y0 + SPINA_HR - 1, PAL.lapis); }
+    const x0 = EGG_X + 2 + k * MK, x1 = DOLPHIN_X + 2 + k * MK;
+    const lit = flash && k === done - 1;
+    rect(buf, x0 + 1, MARK_BASE, 2, 1, PAL.bronze);
+    rect(buf, x1 + 1, MARK_BASE, 2, 1, PAL.bronze);
+    if (k >= done) sprite(buf, x0, EGG_SPRITE, EGG, EGG_SHADE, false);
+    else if (lit) sprite(buf, x0, EGG_SPRITE, PAL.gold, PAL.ochre, false);
+    if (k >= done) sprite(buf, x1, DOLPHIN_SPRITE, DOLPHIN, DOLPHIN_SHADE, false);
+    else sprite(buf, x1, DOLPHIN_SPRITE, lit ? PAL.gold : DOLPHIN_DOWN, lit ? PAL.ochre : DOLPHIN_DOWN_SHADE, true);
   }
 }
 
@@ -250,6 +278,103 @@ function drawMappa(buf, race) {
   else if (race.time < 0.9) { y = PULV.y + PULV.h + 1 + race.time * 9 * SCALE; wob = Math.round(Math.sin(race.time * 20)); }
   else return;
   rect(buf, cx - 1 + wob, Math.floor(y), sc(3), sc(2), PAL.white);
+}
+
+// The emperor in the imperial box: laurel, purple toga.
+export function drawEmperor(buf) {
+  const cx = PULV.x + (PULV.w >> 1), sy = PULV.y + sc(4);
+  rect(buf, cx - 2, sy + 2, 5, 4, PAL.purple);
+  px(buf, cx - 1, sy + 3, PAL.cream);
+  px(buf, cx, sy + 4, PAL.cream);
+  rect(buf, cx - 1, sy, 3, 2, PAL.skin);
+  px(buf, cx - 1, sy + 1, PAL.horseHead);
+  px(buf, cx + 1, sy + 1, PAL.horseHead);
+  for (let i = -1; i <= 1; i++) px(buf, cx + i, sy - 1, PAL.olive);
+}
+
+const DUST = hex('#efe0bc'), DUST2 = hex('#d6bf90');
+const LEAF = hex('#3f7a32'), LEAF2 = hex('#6f9f42'), LEAF_DARK = hex('#2c5424'), RIBBON = hex('#a8382b');
+
+// Filled ellipse along angle ang: half-length len, half-width w.
+function leaf(buf, x, y, ang, len, w, col) {
+  const c = Math.cos(ang), s = Math.sin(ang), r = Math.ceil(len) + 1;
+  for (let j = Math.floor(y - r); j <= y + r; j++)
+    for (let i = Math.floor(x - r); i <= x + r; i++) {
+      const dx = i + 0.5 - x, dy = j + 0.5 - y;
+      const u = dx * c + dy * s, v = -dx * s + dy * c;
+      if ((u / len) ** 2 + (v / w) ** 2 <= 1) px(buf, i, j, col);
+    }
+}
+
+function line(buf, x0, y0, x1, y1, col) {
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5) || 1;
+  for (let k = 0; k <= n; k++) px(buf, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, col);
+}
+
+// The victor's laurel wreath and palm branch, laid large over the track between the
+// imperial box and the spina. t in [0,1] grows them in leaf by leaf.
+function drawPrizes(buf, t) {
+  const top = CY - R_OUT + sc(9), bottom = CY - R_IN - sc(1);
+  const h = bottom - top;
+  drawWreath(buf, W / 2 - sc(20), (top + bottom) / 2, h * 0.44, clamp01(t * 1.6));
+  drawPalm(buf, W / 2 + sc(10), bottom, h, clamp01(t * 1.6 - 0.4));
+}
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+function drawWreath(buf, cx, cy, r, t) {
+  if (t <= 0) return;
+  const n = 11, gap = 0.45;
+  for (let a = 0; a < Math.PI * 2; a += 0.02) {
+    const off = Math.abs(((a - Math.PI / 2 + Math.PI) % (Math.PI * 2)) - Math.PI);
+    if (off > gap) px(buf, cx + Math.cos(a) * r, cy + Math.sin(a) * r, LEAF_DARK);
+  }
+  // Two branches rise from the ribbon at the bottom and meet at the top.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < n; i++) {
+      if (i / n > t) break;
+      const a = Math.PI / 2 + side * (gap + (i / (n - 1)) * (Math.PI - gap - 0.15));
+      const sx = cx + Math.cos(a) * r, sy = cy + Math.sin(a) * r;
+      const along = Math.atan2(Math.cos(a) * side, -Math.sin(a) * side);
+      const len = r * 0.2;
+      for (const tilt of [-0.55, 0.55]) {
+        const d = along + tilt * side;
+        leaf(buf, sx + Math.cos(d) * len * 0.9, sy + Math.sin(d) * len * 0.9, d, len, len * 0.42, tilt < 0 ? LEAF : LEAF2);
+      }
+    }
+  }
+  if (t > 0.3) {
+    const by = cy + r;
+    leaf(buf, cx - 1.6, by, 0.4, 1.8, 1.1, RIBBON);
+    leaf(buf, cx + 1.6, by, -0.4, 1.8, 1.1, RIBBON);
+    line(buf, cx - 0.5, by, cx - 3, by + r * 0.4, RIBBON);
+    line(buf, cx + 0.5, by, cx + 3, by + r * 0.4, RIBBON);
+    px(buf, cx, by, PAL.gold);
+  }
+}
+
+// A single victory frond arching up and over to the right.
+function drawPalm(buf, bx, by, h, t) {
+  if (t <= 0) return;
+  const pt = (u) => ({ x: bx + Math.sin(u * 1.7) * h * 0.4, y: by - u * h * 0.95 + u * u * h * 0.12 });
+  const steps = Math.ceil(h * 2);
+  const shown = Math.floor(steps * t);
+  let since = 0;
+  for (let k = 0; k <= shown; k++) {
+    const u = k / steps;
+    const p = pt(u), q = pt(u + 1 / steps);
+    px(buf, p.x, p.y, u < 0.15 ? PAL.wood : LEAF_DARK);
+    since += Math.hypot(q.x - p.x, q.y - p.y);
+    if (u < 0.15 || since < 2.4) continue;
+    since = 0;
+    // Leaflets sweep towards the tip, longest mid-frond.
+    const dir = Math.atan2(q.y - p.y, q.x - p.x);
+    const L = h * 0.3 * Math.sin(Math.PI * Math.min(1, (u - 0.12) / 0.9)) ** 0.6 + 1;
+    for (const side of [-1, 1]) {
+      const a = dir + side * 0.7;
+      line(buf, p.x, p.y, p.x + Math.cos(a) * L, p.y + Math.sin(a) * L, side < 0 ? LEAF : LEAF2);
+    }
+  }
 }
 
 function drawDebug(buf, race) {
