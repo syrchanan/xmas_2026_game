@@ -8,6 +8,7 @@ import { aiControl } from '../game/ai.js';
 import { updateChariot, VS } from '../game/chariot.js';
 import { collideWalls } from '../game/collisions.js';
 import { buildBackground, drawFrame, PAL, PULV } from '../render/track.js';
+import { throwItems, updateItems } from '../render/items.js';
 import { tileJitter } from '../render/mosaic.js';
 import { bannerText, text, panel, inRect, wrapLines, setFont, speechBubble, COL } from '../render/ui.js';
 import { input } from '../input.js';
@@ -66,17 +67,23 @@ export class RevealScene {
     img.src = unseal(GIFT.coverImage);
   }
 
+  shower(n) {
+    throwItems(this.race, ['rose', 'pink', 'lily', 'coin'], n, this.player.x, this.player.y, 12);
+  }
+
   setPhase(name) {
     this.phase = name;
     this.t = 0;
     if (name === 'drive') this.startDrive();
     if (name === 'scatter') this.startScatter();
     if (name === 'prizes' || name === 'cover') { sfx.fanfare(); sfx.roar(1); }
+    if (name === 'prizes') this.shower(18);
   }
 
   update(dt) {
     this.clock += dt;
     this.t += dt;
+    updateItems(this.race, dt);
     const skip = input.wasPressed('Enter', 'Space') || !!input.click;
     if (this.phase !== 'cover') sfx.crowd(this.phase === 'cheer' ? 0.6 : 0.3);
 
@@ -87,6 +94,7 @@ export class RevealScene {
         // The victor slows to a halt while the crowd roars.
         updateChariot(this.player, { steer: aiControl(this.race.playerAuto, this.race, dt).steer, crack: false, brake: true }, dt);
         collideWalls(this.player);
+        if (Math.random() < dt * 5) this.shower(1);
         if (this.t > CHEER || skip) this.setPhase('drive');
         break;
       }

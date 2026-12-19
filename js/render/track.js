@@ -4,6 +4,7 @@ import { GRID_D } from '../game/race.js';
 import { FACTIONS } from '../game/factions.js';
 import { SITES, inDrift } from '../game/sites.js';
 import { px, rect, disc, blitRotated } from './raster.js';
+import { drawItems } from './items.js';
 
 export const PAL = {
   sand1: hex('#d9b77e'), sand2: hex('#c9a26a'), sand3: hex('#bf955e'),
@@ -201,6 +202,7 @@ function drawPulvinar(buf, siteId) {
   const { x, y, w, h } = PULV;
   rect(buf, x - 1, y - 1, w + 2, h + 2, PAL.black);
   rect(buf, x, y, w, h, b.fill);
+  rect(buf, x, y + 2, w, h - 4, shade(b.fill, 0.72)); // shade under the awning
   for (let i = 0; i < w; i++) px(buf, x + i, y, i % 2 ? b.stripe : PAL.cream); // awning edge
   for (let i = 0; i < w; i++) px(buf, x + i, y + 1, b.stripe);
   for (let i = 2; i < w; i += sc(4)) rect(buf, x + i, y + 2, 1, h - 4, b.pillar);
@@ -272,13 +274,15 @@ export function drawFrame(buf, bg, race, opts = {}) {
   drawGates(buf, race);
 
   for (const p of race.dust) px(buf, p.x, p.y, p.life > 0.45 ? bg.dust ?? DUST : bg.dust2 ?? DUST2);
+  drawItems(buf, race);
 
   const list = race.chariots.filter((c) => !c.out).sort((a, b) => a.y - b.y);
   for (const c of list) drawChariot(buf, c, race, time);
 
   drawObelisk(buf);
   drawMappa(buf, race);
-  if (opts.emperor) drawEmperor(buf);
+  if (opts.box) drawBoxParty(buf, opts.box);
+  else if (opts.emperor) drawEmperor(buf);
   if (opts.prizes) drawPrizes(buf, opts.prizes.t);
   if (opts.debug) drawDebug(buf, race);
 }
@@ -426,17 +430,56 @@ function drawMappa(buf, race) {
   rect(buf, cx - 1 + wob, Math.floor(y), sc(3), sc(2), PAL.white);
 }
 
-// The emperor in the imperial box: laurel, purple toga.
-export function drawEmperor(buf) {
-  const cx = PULV.x + (PULV.w >> 1), sy = PULV.y + sc(4);
-  rect(buf, cx - 2, sy + 2, 5, 4, PAL.purple);
-  px(buf, cx - 1, sy + 3, PAL.cream);
-  px(buf, cx, sy + 4, PAL.cream);
-  rect(buf, cx - 1, sy, 3, 2, PAL.skin);
-  px(buf, cx - 1, sy + 1, PAL.horseHead);
-  px(buf, cx + 1, sy + 1, PAL.horseHead);
-  for (let i = -1; i <= 1; i++) px(buf, cx + i, sy - 1, PAL.olive);
+// The party in the box of honour, front-on, as tile sprites (one character per tile).
+// h hair, s skin, e eyes, w white toga, p purple, l laurel, g gold/bronze, m iron, c crest,
+// r red cloak, k belt, f fasces rods, b wood, t stola, a palla, x grey hair.
+const PARTY_COL = {
+  h: hex('#4a3322'), x: hex('#b9b2a6'), s: PAL.skin, e: PAL.black, w: PAL.white, p: PAL.purple,
+  l: PAL.olive, g: PAL.gold, n: PAL.bronze, m: hex('#9a9ca0'), c: hex('#c0392b'), r: hex('#a8382b'),
+  k: PAL.horseHead, f: hex('#8a5a32'), b: PAL.wood, t: hex('#3f7a8a'), a: PAL.ochre,
+};
+const FIG = {
+  // Marcus: laurel, greying hair and beard, purple toga with a gold brooch.
+  marcus: ['.l.l.l.', '.xxxxx.', '.seses.', '.xsssx.', '..xxx..', 'ppppppp', 'ppgpppp', 'ppppppp', 'ppppppp', '.ppppp.'],
+  // A provincial governor: senator's tunic with the two broad purple stripes, under a white toga.
+  governor: ['.hhhhh.', '.seses.', '.sssss.', '..sss..', 'wwwwwww', 'wpwwwpw', 'wpwwwpw', 'wpwwwpw', '.wwwww.'],
+  proconsul: ['.xxxxx.', '.seses.', '.sssss.', '..sss..', 'wwwwwww', 'wpwwwpw', 'wpwwwpw', 'wwwwwww', '.wwwww.'],
+  // The proconsul's wife: hair up in a bun, ochre palla over a teal stola.
+  wife: ['..hhh..', '.hhhhh.', '.seses.', '.sssss.', '..sss..', '.aaaaa.', 'attttta', 'attttta', '.ttttt.', '.ttttt.'],
+  // A lictor standing with the fasces: rods bound round an axe.
+  lictor: ['mm.hhhhh', 'mf.seses', '.f.sssss', '.f..sss.', '.fsrrrrr', '.f.rrrrr', '.f.rrrrr', '.f.kkkkk', '.f.rrrrr', '.f.ss.ss'],
+  // A Praetorian: crested helmet, bronze cuirass, red cloak, spear.
+  guard: ['m..ccc..', 'b.mmmmm.', 'b.seses.', 'b.sssss.', 'b.rnnnr.', 'bsrnnnr.', 'b.rnnnr.', 'b.rkkkr.', 'b.rrrrr.', 'b..s.s..'],
+};
+const PARTY_LINE = hex('#2a211a');
+// Outlined, so the figures read against any venue's box.
+function stamp(buf, x, y, rows, flip = false) {
+  const at = (i, j) => {
+    const row = rows[j];
+    if (!row || i < 0 || i >= row.length) return null;
+    return PARTY_COL[row[flip ? row.length - 1 - i : i]] ?? null;
+  };
+  const w = Math.max(...rows.map((r) => r.length));
+  for (let j = -1; j <= rows.length; j++) {
+    for (let i = -1; i <= w; i++) {
+      const c = at(i, j);
+      if (c !== null) px(buf, x + i, y + j, c);
+      else if (at(i - 1, j) !== null || at(i + 1, j) !== null || at(i, j - 1) !== null || at(i, j + 1) !== null) px(buf, x + i, y + j, PARTY_LINE);
+    }
+  }
 }
+// Who sits in the box at each venue: the seated dignitary on the seat of honour, a companion beside.
+export function drawBoxParty(buf, siteId) {
+  const cx = PULV.x + (PULV.w >> 1), seatY = PULV.y + sc(3), floor = PULV.y + PULV.h - 2;
+  const seated = { lugdunum: 'governor', carthago: 'proconsul', roma: 'marcus' }[siteId] ?? 'marcus';
+  stamp(buf, cx - 3, seatY, FIG[seated]);
+  if (siteId === 'lugdunum') stamp(buf, cx - 14, floor - FIG.lictor.length, FIG.lictor);
+  else if (siteId === 'carthago') stamp(buf, cx + 6, seatY + 1, FIG.wife);
+  else stamp(buf, cx + 7, floor - FIG.guard.length, FIG.guard, true);
+}
+
+// Kept for the reveal ceremony, which always happens in Rome.
+export function drawEmperor(buf) { drawBoxParty(buf, 'roma'); }
 
 const DUST = hex('#efe0bc'), DUST2 = hex('#d6bf90');
 const LEAF = hex('#3f7a32'), LEAF2 = hex('#6f9f42'), LEAF_DARK = hex('#2c5424'), RIBBON = hex('#a8382b');

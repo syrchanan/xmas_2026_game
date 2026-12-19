@@ -4,6 +4,7 @@ import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from '.
 import { createAI, aiControl } from './ai.js';
 import { applyChoice } from './events.js';
 import { SITES } from './sites.js';
+import { applyPersona } from './rivals.js';
 import { collideWalls, collideChariots, collideWrecks, WRECK_R } from './collisions.js';
 import {
   project, pointAt, tangentAt, segLen, progressOf, trackGap, CHECKPOINTS, N_CP,
@@ -48,6 +49,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
       const ai = createAI(c, cfg.ai, tight + laneOrder[r] * 4 * SCALE, rng);
       ai.tight = tight; // the inside racing line for this field
       ai.slot = laneOrder[r]; // 0 = inside; lanes fill inward as chariots ahead of us in the order drop out
+      applyPersona(ai, faction);
       ais.push(ai);
       r++;
     }
@@ -65,6 +67,8 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
     leaderLaps: 0, finishOrder: [], order: chariots.slice(),
     endTimer: 0, events: [],
     dust: [],
+    // The player's race, for the box's verdict afterwards (js/game/taunts.js).
+    stats: { crashes: 0, overtakes: 0, worstPlace: 1, leadTime: 0, margin: 0 },
   };
   if (opts.boon) applyChoice(opts.boon, race);
   return race;
@@ -114,6 +118,7 @@ export function updateRace(race, playerCtrl, dt) {
   for (const c of race.chariots) if (!c.out) updateLap(race, c);
   rubberBand(race);
   rank(race);
+  updateStats(race, dt);
   updateDust(race, dt);
 
   if (race.phase === 'running') {
@@ -182,6 +187,7 @@ function crash(race, c, cause) {
   }
   crashChariot(c, race.time, race.rng);
   race.events.push({ type: 'crash', who: c, cause });
+  if (c.isPlayer) race.stats.crashes++;
   kickDust(race, c, 30, 12, 0.4); // the moment of impact: a burst of sand
 }
 
@@ -230,6 +236,7 @@ function updateLap(race, c) {
           c.finishTime = race.time;
           race.finishOrder.push(c);
           race.events.push({ type: 'finish', who: c });
+          if (c.isPlayer) race.stats.margin = finishMargin(race);
         }
       }
       c.started = true;
@@ -266,9 +273,30 @@ function rank(race) {
   race.order.forEach((c, i) => (c.place = i + 1));
   if (race.time <= 1) return;
   for (const c of race.chariots) {
-    if (prev.get(c) && c.place < prev.get(c) && !c.out) race.events.push({ type: 'overtake', who: c });
+    if (prev.get(c) && c.place < prev.get(c) && !c.out) {
+      race.events.push({ type: 'overtake', who: c });
+      if (c.isPlayer) race.stats.overtakes++;
+    }
   }
   if (race.order[0] !== prevLeader && !race.order[0].out) race.events.push({ type: 'lead', who: race.order[0] });
+}
+
+function updateStats(race, dt) {
+  const p = race.player, st = race.stats;
+  if (race.phase !== 'running' || p.finished) return;
+  if (p.place === 1) st.leadTime += dt;
+  if (p.lapsCompleted >= 1) st.worstPlace = Math.max(st.worstPlace, p.place);
+}
+
+// Seconds the player finished ahead of the next chariot (negative: behind the winner).
+// Others may not have finished yet, so the gap is estimated from distance at the player's pace.
+function finishMargin(race) {
+  const p = race.player, first = race.finishOrder[0];
+  if (first !== p) return -(p.finishTime - first.finishTime);
+  const others = race.chariots.filter((c) => c !== p && !c.out);
+  if (!others.length) return 99;
+  const behind = p.progress - Math.max(...others.map((c) => c.progress));
+  return behind * (p.finishTime / (race.laps * N_CP));
 }
 
 // Debug helper: hand the player the win.
@@ -281,5 +309,6 @@ export function forceWin(race) {
   race.finishOrder.unshift(p);
   race.leaderLaps = race.laps;
   rank(race);
+  race.stats.margin = finishMargin(race);
 }
 

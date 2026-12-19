@@ -144,10 +144,10 @@ const BOOK_FONT = '"EB Garamond", Georgia, serif';
 export const setFont = (ctx, size, { weight = 400, italic = false, book = false } = {}) =>
   (ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${book ? BOOK_FONT : FONT}`);
 
-// The emperor's speech bubble: a cream box to the right of the imperial box, with a tail
+// Speech bubble from the box of honour: a cream box to the right of it, with a tail
 // pointing left at tailX. shown: how many characters are visible (for typing out); the full
 // line is laid out up front so words don't jump as it types.
-export function speechBubble(ctx, str, { x, y, w, size, tailX, shown = Infinity, prompt = '', alpha = 1 }) {
+export function speechBubble(ctx, str, { x, y, w, size, tailX, shown = Infinity, prompt = '', alpha = 1, label = 'IMPERATOR' }) {
   setFont(ctx, size, { italic: true, book: true });
   const lh = size * 1.22;
   const lines = wrapLines(ctx, str, w - 8);
@@ -166,7 +166,7 @@ export function speechBubble(ctx, str, { x, y, w, size, tailX, shown = Infinity,
   ctx.fillRect(x, y, w, h);
   ctx.strokeRect(x, y, w, h);
   ctx.fillRect(x - 0.3, y + 4.3, 0.8, 3.4); // hide the tail's seam
-  text(ctx, 'IMPERATOR', x + 4, y + 3.3, 2.2, COL.terra, 'left');
+  text(ctx, label, x + 4, y + 3.3, 2.2, COL.terra, 'left');
   let left = shown;
   setFont(ctx, size, { italic: true, book: true });
   ctx.fillStyle = COL.black;

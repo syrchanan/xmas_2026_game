@@ -156,7 +156,7 @@ export function aiControl(ai, race, dt) {
   else steer = clamp((2 * c.speed * Math.sin(alpha)) / Ld / maxTurnRate(c), -1, 1);
 
   // Speed: hit the corner at a safe speed for this lane, whip on the straights.
-  const margin = 0.68 + 0.28 * ai.skill;
+  const margin = 0.68 + 0.28 * ai.skill + (ai.marginAdd ?? 0);
   let vArc = Math.sqrt(PHYS.aSafe * gripOf(c) * margin * ai.lane) * Math.sqrt(ai.mistake);
   const onArc = isArc(tw);
   const distToArc = onArc ? 0 : (1 - (tw - seg)) * LS;
@@ -166,7 +166,7 @@ export function aiControl(ai, race, dt) {
 
   const top = topSpeed(c);
   const finalLap = c.lapsCompleted >= race.laps - 1;
-  const reserve = finalLap ? 0 : ai.skill * 0.4;
+  const reserve = finalLap ? 0 : ai.skill * 0.4 * (ai.reserveMul ?? 1);
   const brake = c.speed > vAllowed + 0.4 * VS;
   const wantWhip = !ai.cooldown && !brake && !onArc && vAllowed > top + 0.3 * VS && c.stamina > reserve + PHYS.crackCost * c.crackCostMul * 0.5;
   // Crack again just as the previous surge runs out.

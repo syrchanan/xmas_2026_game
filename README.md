@@ -34,10 +34,11 @@ Add `?debug=1` to the URL (or set `DEBUG` in `js/config.js`):
 - Enter or a click skips ahead through the ceremony.
 - `?debug=1&interlude=2` opens the interlude before race 2 (or 3); add `&event=haruspex` for a specific event. **N** cycles through every event.
 - **V** during a race starts the crowd wave.
+- **T** during a race makes the crowd throw flowers, coins, a palm and a cabbage.
 
 ## Reveal content
 
-The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`) and Marcus's lines in the last race (`MARCUS`) are plain text.
+The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`), Marcus's lines in the last race (`MARCUS`) and what the governors say at the other venues, plus every dignitary's verdict on your race (`BOX`), are plain text.
 
 ## Tuning
 
@@ -48,6 +49,8 @@ Interlude events, their stories and their effects are in `EVENTS` in `js/game/ev
 Faction traits (small bonuses and drawbacks, for the player and rival chariots alike) are in `FACTIONS` in `js/game/factions.js`; the lines on the faction-select banners are generated from them.
 
 Each race's venue (`site` in `RACES`) sets its palette, decoration and track quirk in `SITES` in `js/game/sites.js`: soft turf at Lugdunum's outer edge, sand drifts at Carthago, a fast hard-packed track at Roma.
+
+The rival charioteers, their pre-race taunts and their driving habits are in `RIVALS` in `js/game/rivals.js`. The habits are balanced: rerun the balance sweep after changing them.
 
 All sound is synthesized in `js/audio.js` (no audio files); it starts on the first key press or click.
 
