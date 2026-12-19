@@ -1,0 +1,215 @@
+import { mulberry32 } from '../util.js';
+import { FACTIONS, FACTION_IDS } from './factions.js';
+import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from './chariot.js';
+import { createAI, aiControl } from './ai.js';
+import { collideWalls, collideChariots, collideWrecks, WRECK_R } from './collisions.js';
+import {
+  project, pointAt, tangentAt, segLen, progressOf, CHECKPOINTS, N_CP,
+  FINISH_X, CY, R_IN, R_OUT, SCALE,
+} from './track-geom.js';
+
+export const COUNTDOWN = 3;
+// Four starting lanes spread evenly across the track.
+export const GRID_D = [0, 1, 2, 3].map((k) => R_IN + ((R_OUT - R_IN) * (k + 0.5)) / 4);
+const GRID_X = FINISH_X - 6;
+const PLAYER_SLOT = 1;
+const END_DELAY = 2.5;
+const CP_WINDOW = 0.25;
+
+export function createRace(cfg, playerFaction, seed = Date.now()) {
+  const rng = mulberry32(seed);
+  const chariots = [];
+  const ais = [];
+  const rivals = FACTION_IDS.filter((f) => f !== playerFaction);
+
+  const tight = R_IN + 4.5 + (1 - cfg.ai.skill) * 5 * SCALE;
+  const laneOrder = [0, 1, 2].sort(() => rng() - 0.5);
+
+  let r = 0;
+  for (let slot = 0; slot < 4; slot++) {
+    const isPlayer = slot === PLAYER_SLOT;
+    const faction = isPlayer ? playerFaction : rivals[r];
+    const c = createChariot({
+      faction,
+      color: FACTIONS[faction].color,
+      isPlayer,
+      x: GRID_X,
+      y: CY + GRID_D[slot],
+      heading: 0,
+      topSpeedMul: isPlayer ? 1 : cfg.ai.topSpeedMul,
+      sturdiness: isPlayer ? 1.15 : 1,
+    });
+    chariots.push(c);
+    if (!isPlayer) {
+      ais.push(createAI(c, cfg.ai, tight + laneOrder[r] * 4 * SCALE, rng));
+      r++;
+    }
+  }
+  const player = chariots[PLAYER_SLOT];
+  // Drives the player's chariot on its cool-down lap after the finish.
+  const playerAuto = createAI(player, { skill: 1, aggression: 0 }, (R_IN + R_OUT) / 2, rng);
+  playerAuto.cooldown = true;
+
+  return {
+    cfg, laps: cfg.laps, rng,
+    chariots, ais, player, playerAuto,
+    wrecks: [], obstacles: [],
+    phase: 'countdown', countdown: COUNTDOWN, time: 0,
+    leaderLaps: 0, finishOrder: [], order: chariots.slice(),
+    endTimer: 0, events: [],
+  };
+}
+
+export function updateRace(race, playerCtrl, dt) {
+  if (race.phase === 'countdown') {
+    race.countdown -= dt;
+    if (race.countdown <= 0) { race.phase = 'running'; race.events.push({ type: 'go' }); }
+    return;
+  }
+  if (race.phase === 'done') return;
+  race.time += dt;
+
+  race.obstacles = race.wrecks.concat(
+    race.chariots.filter((c) => c.crashed).map((c) => ({ x: c.x, y: c.y, owner: c }))
+  );
+
+  for (const c of race.chariots) {
+    if (c.out) continue;
+    if (c.crashed) {
+      updateCrashed(c, dt);
+      collideWalls(c);
+      if (c.crashTimer <= 0) endCrash(race, c);
+      continue;
+    }
+    let ctrl;
+    if (c.isPlayer) ctrl = c.finished ? aiControl(race.playerAuto, race, dt) : playerCtrl;
+    else {
+      const ai = race.ais.find((a) => a.c === c);
+      ai.cooldown = c.finished;
+      ctrl = aiControl(ai, race, dt);
+    }
+    updateChariot(c, ctrl, dt);
+    if (c.skid >= 1 && c.ghost <= 0 && !c.finished) crash(race, c, 'skid');
+  }
+
+  for (const c of race.chariots) {
+    if (c.out || c.crashed) continue;
+    if (collideWalls(c) === 'crash') crash(race, c, 'wall');
+    else if (collideWrecks(c, race.obstacles, dt) === 'crash') crash(race, c, 'wreck');
+  }
+  collideChariots(race.chariots, (c) => crash(race, c, 'bump'));
+
+  for (const c of race.chariots) if (!c.out) updateLap(race, c);
+  rubberBand(race);
+  rank(race);
+
+  if (race.phase === 'running') {
+    const winner = race.finishOrder[0];
+    if (race.player.finished || winner) {
+      race.phase = 'finishing';
+      race.endTimer = END_DELAY;
+    }
+  } else if (race.phase === 'finishing') {
+    race.endTimer -= dt;
+    if (race.endTimer <= 0) race.phase = 'done';
+  }
+}
+
+function crash(race, c, cause) {
+  if (c.crashed) return;
+  crashChariot(c, race.time, race.rng);
+  race.events.push({ type: 'crash', who: c, cause });
+}
+
+function endCrash(race, c) {
+  c.crashed = false;
+  race.wrecks.push({ x: c.x, y: c.y, color: c.color, seed: (race.rng() * 1e9) | 0 });
+  if (!c.isPlayer) {
+    c.out = true;
+    return;
+  }
+  // Recover a little way ahead, clear of the new wreck, at reduced speed.
+  const pr = project(c.x, c.y);
+  let d = Math.min(Math.max(pr.d, R_IN + 6), R_OUT - 6);
+  let t = pr.t + 7 / segLen(pr.t, d);
+  for (let tries = 0; tries < 4; tries++) {
+    const p = pointAt(t, d);
+    const blocked = race.wrecks.some((w) => Math.hypot(w.x - p.x, w.y - p.y) < WRECK_R + 4);
+    if (!blocked) break;
+    d = d + 7 > R_OUT - 5 ? R_IN + 6 : d + 7;
+  }
+  const p = pointAt(t, d);
+  c.x = p.x; c.y = p.y;
+  c.heading = tangentAt(t);
+  c.speed = 6 * VS;
+  c.pushX = c.pushY = 0;
+  c.ghost = 1.5;
+  c.skid = 0;
+}
+
+function updateLap(race, c) {
+  const p = progressOf(project(c.x, c.y).t);
+  const target = CHECKPOINTS[c.cpIndex];
+  let rel = p - target;
+  if (rel < 0) rel += 4;
+  if (rel < CP_WINDOW) {
+    if (c.cpIndex === 0) {
+      if (c.started) {
+        c.lapsCompleted++;
+        if (c.lapsCompleted > race.leaderLaps) {
+          race.leaderLaps = c.lapsCompleted;
+          if (race.leaderLaps === race.laps - 1) race.events.push({ type: 'finalLap' });
+        }
+        if (c.lapsCompleted >= race.laps && !c.finished) {
+          c.finished = true;
+          c.finishTime = race.time;
+          race.finishOrder.push(c);
+          race.events.push({ type: 'finish', who: c });
+        }
+      }
+      c.started = true;
+    }
+    c.cpIndex = (c.cpIndex + 1) % N_CP;
+    c.cpTotal++;
+  }
+  const prev = CHECKPOINTS[(c.cpIndex + N_CP - 1) % N_CP];
+  let frac = p - prev;
+  if (frac < 0) frac += 4;
+  c.progress = c.cpTotal + Math.min(frac / (4 / N_CP), 0.999);
+}
+
+// Subtle: a few percent either way, relative to the player.
+function rubberBand(race) {
+  const p = race.player;
+  for (const c of race.chariots) {
+    if (c.isPlayer) continue;
+    const gap = p.progress - c.progress;
+    c.boost = gap > 3 ? 1.04 : gap < -4 ? 0.97 : 1;
+  }
+}
+
+function rank(race) {
+  const prevPlace = race.player.place;
+  race.order = race.chariots.slice().sort((a, b) => {
+    if (a.finished !== b.finished) return a.finished ? -1 : 1;
+    if (a.finished) return a.finishTime - b.finishTime;
+    if (a.out !== b.out) return a.out ? 1 : -1;
+    if (a.out) return b.crashTime - a.crashTime;
+    return b.progress - a.progress;
+  });
+  race.order.forEach((c, i) => (c.place = i + 1));
+  if (prevPlace && race.player.place < prevPlace && race.time > 1) race.events.push({ type: 'overtake' });
+}
+
+// Debug helper: hand the player the win.
+export function forceWin(race) {
+  if (race.phase !== 'running') return;
+  const p = race.player;
+  p.lapsCompleted = race.laps;
+  p.finished = true;
+  p.finishTime = race.time;
+  race.finishOrder.unshift(p);
+  race.leaderLaps = race.laps;
+  rank(race);
+}
+

@@ -1,0 +1,22 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Cream marble letterbox with faint veins. */
+  background-color: #efe6d2;
+  background-image:
+    linear-gradient(115deg, transparent 40%, rgba(150, 130, 100, 0.10) 41%, transparent 43%),
+    linear-gradient(70deg, transparent 62%, rgba(150, 130, 100, 0.08) 63%, transparent 64.5%),
+    radial-gradient(ellipse at 30% 20%, #f6f0e2, #e6dbc3);
+}
+
+canvas {
+  display: block;
+  image-rendering: pixelated;
+}
