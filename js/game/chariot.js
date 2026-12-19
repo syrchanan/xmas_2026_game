@@ -51,6 +51,8 @@ export function createChariot(o) {
     crashed: false, crashTimer: 0, crashVX: 0, crashVY: 0, spin: 0, crashTime: 0,
     out: false, ghost: 0,
     topSpeedMul: o.topSpeedMul ?? 1, grip: o.grip ?? 1, sturdiness: o.sturdiness ?? 1, boost: 1,
+    recoverMul: 1, crackCostMul: 1, blessed: false, // set by interlude choices
+    accelMul: 1, heft: 1, // set by faction traits
     lapsCompleted: 0, cpIndex: 0, cpTotal: 0, started: false,
     finished: false, finishTime: 0, progress: 0,
   };
@@ -88,8 +90,9 @@ export function updateChariot(c, ctrl, dt) {
   const P = PHYS;
   if (c.crackCooldown > 0) c.crackCooldown -= dt;
   const wantCrack = ctrl.crack || (ctrl.whipHeld && c.surge < 0.1);
-  if (wantCrack && !ctrl.brake && c.crackCooldown <= 0 && c.stamina >= P.crackCost * 0.5) {
-    c.stamina = Math.max(0, c.stamina - P.crackCost);
+  const cost = P.crackCost * c.crackCostMul;
+  if (wantCrack && !ctrl.brake && c.crackCooldown <= 0 && c.stamina >= cost * 0.5) {
+    c.stamina = Math.max(0, c.stamina - cost);
     c.surge = P.surge;
     c.crackCooldown = P.crackCooldown;
     c.cracks++;
@@ -100,10 +103,10 @@ export function updateChariot(c, ctrl, dt) {
 
   const top = topSpeed(c);
   const target = ctrl.brake ? 0 : top * (whip ? P.whipMul : 1);
-  if (c.speed < target) c.speed = Math.min(target, c.speed + (whip ? P.whipAccel : P.accel) * dt);
+  if (c.speed < target) c.speed = Math.min(target, c.speed + (whip ? P.whipAccel : P.accel) * c.accelMul * dt);
   else c.speed = Math.max(target, c.speed - (ctrl.brake ? P.brakeDecel : P.drag) * dt);
 
-  if (!whip) c.stamina += ((ctrl.brake ? P.recoverBrake : P.recover) + (c.drafting ? P.recoverDraft : 0)) * dt;
+  if (!whip) c.stamina += ((ctrl.brake ? P.recoverBrake : P.recover) + (c.drafting ? P.recoverDraft : 0)) * c.recoverMul * dt;
   c.stamina = clamp(c.stamina, 0, 1);
 
   const rate = (ctrl.steerRate ?? P.steerRate) * dt;

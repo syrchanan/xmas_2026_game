@@ -1,7 +1,8 @@
 import { mulberry32 } from '../util.js';
-import { FACTIONS, FACTION_IDS } from './factions.js';
+import { FACTIONS, FACTION_IDS, applyTraits } from './factions.js';
 import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from './chariot.js';
 import { createAI, aiControl } from './ai.js';
+import { applyChoice } from './events.js';
 import { collideWalls, collideChariots, collideWrecks, WRECK_R } from './collisions.js';
 import {
   project, pointAt, tangentAt, segLen, progressOf, trackGap, CHECKPOINTS, N_CP,
@@ -40,6 +41,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
       topSpeedMul: isPlayer ? 1 : cfg.ai.topSpeedMul,
       sturdiness: isPlayer ? 1.15 : 1,
     });
+    applyTraits(c);
     chariots.push(c);
     if (!isPlayer) {
       ais.push(createAI(c, cfg.ai, tight + laneOrder[r] * 4 * SCALE, rng));
@@ -51,7 +53,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
   const playerAuto = createAI(player, { skill: 1, aggression: 0 }, (R_IN + R_OUT) / 2, rng);
   playerAuto.cooldown = true;
 
-  return {
+  const race = {
     cfg, laps: cfg.laps, rng,
     chariots, ais, player, playerAuto,
     wrecks: [], obstacles: [],
@@ -60,6 +62,8 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
     endTimer: 0, events: [],
     dust: [],
   };
+  if (opts.boon) applyChoice(opts.boon, race);
+  return race;
 }
 
 export function updateRace(race, playerCtrl, dt) {
@@ -159,6 +163,15 @@ function updateDust(race, dt) {
 
 function crash(race, c, cause) {
   if (c.crashed) return;
+  if (c.blessed) {
+    // The haruspex's offering: this one crash doesn't happen.
+    c.blessed = false;
+    c.skid = 0;
+    c.speed *= 0.7;
+    c.ghost = 1;
+    race.events.push({ type: 'spared', who: c });
+    return;
+  }
   crashChariot(c, race.time, race.rng);
   race.events.push({ type: 'crash', who: c, cause });
 }
@@ -232,7 +245,8 @@ function rubberBand(race) {
 }
 
 function rank(race) {
-  const prevPlace = race.player.place;
+  const prev = new Map(race.chariots.map((c) => [c, c.place]));
+  const prevLeader = race.order[0];
   race.order = race.chariots.slice().sort((a, b) => {
     if (a.finished !== b.finished) return a.finished ? -1 : 1;
     if (a.finished) return a.finishTime - b.finishTime;
@@ -241,7 +255,11 @@ function rank(race) {
     return b.progress - a.progress;
   });
   race.order.forEach((c, i) => (c.place = i + 1));
-  if (prevPlace && race.player.place < prevPlace && race.time > 1) race.events.push({ type: 'overtake' });
+  if (race.time <= 1) return;
+  for (const c of race.chariots) {
+    if (prev.get(c) && c.place < prev.get(c) && !c.out) race.events.push({ type: 'overtake', who: c });
+  }
+  if (race.order[0] !== prevLeader && !race.order[0].out) race.events.push({ type: 'lead', who: race.order[0] });
 }
 
 // Debug helper: hand the player the win.

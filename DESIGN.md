@@ -316,7 +316,7 @@ Include a mute toggle, and start audio only after the first user interaction.
 - [ ] Edition description line
 - [ ] Arrival line / expected delivery date
 - [ ] Personal note, "From my brother I learned…" style
-- [ ] Subdomain for `CNAME`
+- [x] Subdomain for `CNAME`
 
 ---
 

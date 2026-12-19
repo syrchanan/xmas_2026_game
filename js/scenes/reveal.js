@@ -8,7 +8,7 @@ import { updateChariot, VS } from '../game/chariot.js';
 import { collideWalls } from '../game/collisions.js';
 import { buildBackground, drawFrame, PAL, PULV } from '../render/track.js';
 import { tileJitter } from '../render/mosaic.js';
-import { bannerText, text, panel, inRect, wrapLines, setFont, COL } from '../render/ui.js';
+import { bannerText, text, panel, inRect, wrapLines, setFont, speechBubble, COL } from '../render/ui.js';
 import { input } from '../input.js';
 
 const U = UI_W / W; // tile units → UI units
@@ -247,38 +247,10 @@ export class RevealScene {
   }
 
   drawBubble(ctx, str) {
-    const x = 114, y = 4, w = 74;
-    setFont(ctx, 3.6, { italic: true, book: true });
-    const lines = wrapLines(ctx, CEREMONY.emperor, w - 8);
-    const h = 10 + lines.length * 4.4;
-    const boxRight = (PULV.x + PULV.w) * U;
-    ctx.fillStyle = COL.cream;
-    ctx.strokeStyle = COL.black;
-    ctx.lineWidth = 0.4;
-    ctx.beginPath();
-    ctx.moveTo(x, y + 6);
-    ctx.lineTo(boxRight + 1, y + 7);
-    ctx.lineTo(x, y + 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeRect(x, y, w, h);
-    ctx.fillRect(x - 0.3, y + 6.3, 0.8, 3.4); // hide the tail's seam
-    text(ctx, 'IMPERATOR', x + 4, y + 3.5, 2.2, COL.terra, 'left');
-    // Lay out the full line so the words don't jump as it types.
-    let left = str.length;
-    setFont(ctx, 3.6, { italic: true, book: true });
-    ctx.fillStyle = COL.black;
-    ctx.textAlign = 'left';
-    lines.forEach((line, i) => {
-      const shown = line.slice(0, Math.max(0, left));
-      left -= line.length + 1;
-      ctx.fillText(shown, x + 4, y + 8.5 + i * 4.4);
+    speechBubble(ctx, CEREMONY.emperor, {
+      x: 114, y: 4, w: 74, size: 3.6, tailX: (PULV.x + PULV.w) * U + 1, shown: str.length,
+      prompt: str.length >= CEREMONY.emperor.length && Math.floor(this.clock * 2) % 2 === 0 ? 'Enter ▸' : '',
     });
-    if (str.length >= CEREMONY.emperor.length && Math.floor(this.clock * 2) % 2 === 0) {
-      text(ctx, 'Enter ▸', x + w - 3, y + h - 2.6, 2.2, COL.terra, 'right', 400);
-    }
   }
 
   drawCoverText(ctx) {

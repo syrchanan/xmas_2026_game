@@ -17,6 +17,18 @@ export const CEREMONY = {
   emperor: "You have won. But the true prize is still on the road from the provinces, and will be sent directly to your estate…",
 };
 
+// Marcus Aurelius in the imperial box during the last race. Quotes are George Long's 1862
+// translation (public domain) or new lines in his voice. {colour} is the player's faction.
+export const MARCUS = {
+  start: "My governor taught me to be neither Green nor Blue.",
+  startGreenBlue: "And yet here you are, in {colour}.",
+  startOther: "{colour}, he never mentioned.",
+  crash: "It is not the crash that disturbs you, but your judgement about it.",
+  overtake: ["Adequate.", "Do not be carried away by it.", "Hm.", "The crowd is pleased. The crowd is easily pleased."],
+  finalLap: "Near is thy forgetfulness of all things; and near the forgetfulness of thee by all.",
+  rivalCrash: "Nothing happens to any man which he is not formed by nature to bear.",
+};
+
 export const RACES = [
   { name: "LVGDVNVM", laps: 3, flavor: "Capital of the Gauls. A friendly crowd.", ai: { skill: 0.4, aggression: 0.2, topSpeedMul: 0.88 } },
   { name: "CARTHAGO", laps: 5, flavor: "Hot sand, and rivals with something to prove.", ai: { skill: 0.6, aggression: 0.4, topSpeedMul: 0.97 } },

@@ -31,13 +31,19 @@ Add `?debug=1` to the URL (or set `DEBUG` in `js/config.js`):
 - **R** on the title screen or during a race jumps to the prize ceremony and reveal.
 - `?debug=1&race=3` starts at a given race (1–3); `?debug=1&reveal=1` starts at the ceremony; `?debug=1&practice=1` opens the practice ground.
 - Enter or a click skips ahead through the ceremony.
+- `?debug=1&interlude=2` opens the interlude before race 2 (or 3); add `&event=haruspex` for a specific event. **N** cycles through every event.
+- **V** during a race starts the crowd wave.
 
 ## Reveal content
 
-The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`) are plain text.
+The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`) and Marcus's lines in the last race (`MARCUS`) are plain text.
 
 ## Tuning
 
 Race laps and AI difficulty live in `RACES` in `js/config.js`. Handling constants are in `PHYS` in `js/game/chariot.js`.
+
+Interlude events, their stories and their effects are in `EVENTS` in `js/game/events.js`; the effect lines shown to the player are generated from the numbers. Their illustrations are in `js/render/vignettes.js`. Set `ENABLE_INTERLUDES` to `false` to skip them.
+
+Faction traits (small bonuses and drawbacks, for the player and rival chariots alike) are in `FACTIONS` in `js/game/factions.js`; the lines on the faction-select banners are generated from them.
 
 Mosaic fineness is `SCALE` in `js/game/track-geom.js`: the grid is 192×108 × `SCALE` tiles. The track and speeds scale with it, but chariot sprites stay the same number of tiles, so a higher `SCALE` means relatively smaller chariots. `SPEED_MUL` in `chariot.js` sets overall pace relative to the track.

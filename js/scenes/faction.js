@@ -1,8 +1,8 @@
-import { FACTIONS, FACTION_IDS } from '../game/factions.js';
+import { FACTIONS, FACTION_IDS, traitLines } from '../game/factions.js';
 import { bannerText, text, inRect, COL } from '../render/ui.js';
 import { input } from '../input.js';
 
-const BW = 32, GAP = 6, TOP = 30, BH = 50;
+const BW = 34, GAP = 5, TOP = 27, BH = 46;
 const X0 = (192 - (4 * BW + 3 * GAP)) / 2;
 const rectFor = (i) => ({ x: X0 + i * (BW + GAP), y: TOP, w: BW, h: BH });
 const css = (c) => `#${c.toString(16).padStart(6, '0')}`;
@@ -66,9 +66,20 @@ export class FactionScene {
       const ink = id === 'albata' ? COL.black : COL.cream;
       text(ctx, f.name, r.x + r.w / 2, y + 14, 3.6, ink);
       text(ctx, f.label, r.x + r.w / 2, y + 20, 2.6, ink, 'center', 400);
-      if (on) text(ctx, '◆', r.x + r.w / 2, y + 30, 3, '#e0b040');
+      if (on) text(ctx, '◆', r.x + r.w / 2, y + 27, 3, '#e0b040');
+
+      // Motto and traits on a dark plate under the banner, so they read over the race behind.
+      const lines = traitLines(id), ty = r.y + r.h + 2;
+      ctx.fillStyle = on ? 'rgba(29,26,22,0.85)' : 'rgba(29,26,22,0.6)';
+      ctx.fillRect(r.x - 1, ty, r.w + 2, 6 + lines.length * 3.6);
+      ctx.font = 'italic 400 2.6px "EB Garamond", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = COL.cream;
+      ctx.fillText(f.motto, r.x + r.w / 2, ty + 3);
+      lines.forEach((l, k) => text(ctx, l.text, r.x + r.w / 2, ty + 6.6 + k * 3.6, 2.4, l.good ? '#b9d98a' : '#f09a86', 'center', 600));
     });
 
-    text(ctx, '← →  choose     Enter  race', 96, 96, 2.6, COL.cream, 'center', 400);
+    text(ctx, '← →  choose     Enter  race', 96, 101, 2.6, COL.cream, 'center', 400);
   }
 }

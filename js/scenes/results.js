@@ -3,6 +3,7 @@ import { drawFrame } from '../render/track.js';
 import { panel, text, button, inRect, COL } from '../render/ui.js';
 import { input } from '../input.js';
 import { roman } from '../util.js';
+import { ENABLE_INTERLUDES } from '../config.js';
 
 function fmtTime(s) {
   const m = Math.floor(s / 60);
@@ -30,6 +31,7 @@ export class ResultsScene {
     // A beat before accepting input, so a last whip crack on Space doesn't skip this screen.
     if (!go || this.clock < 1) return;
     if (this.won && this.last) return this.game.go('reveal', { race: this.race, bg: this.bg });
+    if (this.won && ENABLE_INTERLUDES) return this.game.go('interlude', { raceIndex: this.raceIndex + 1 });
     this.game.go('race', { raceIndex: this.won ? this.raceIndex + 1 : this.raceIndex });
   }
 

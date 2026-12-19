@@ -1,6 +1,7 @@
 import { hash2, shade, hex } from '../util.js';
 import { W, H, CY, AX, BX, R_IN, R_OUT, FINISH_X, SCALE, project, pointAt, CHECKPOINTS, FINISH_T } from '../game/track-geom.js';
 import { GRID_D } from '../game/race.js';
+import { FACTIONS } from '../game/factions.js';
 import { px, rect, disc, blitRotated } from './raster.js';
 
 export const PAL = {
@@ -17,7 +18,8 @@ const CROWD = [
   PAL.cream, PAL.cream, hex('#e8dcc2'), PAL.skin, hex('#c9a27a'), hex('#9c7a58'),
   hex('#b88a5a'), PAL.ochre, hex('#c07a5a'), hex('#a8906c'),
 ];
-const CROWD_LOUD = [hex('#3f8a3a'), hex('#2f5d8a'), hex('#a8382b'), PAL.terra, hex('#6a2c5a')];
+// Includes each faction's exact colour, so those spectators can react as its supporters.
+const CROWD_LOUD = [hex('#3f8a3a'), hex('#2f5d8a'), hex('#a8382b'), hex('#f2eee4'), PAL.terra];
 
 // Decoration sizes are designed at SCALE 1 and scaled up with the track.
 const sc = (v) => Math.round(v * SCALE);
@@ -71,7 +73,19 @@ export function buildBackground() {
   drawMeta(buf, AX, -1);
   drawMeta(buf, BX, 1);
   for (let y = Math.ceil(CY + R_IN); y < CY + R_OUT; y++) px(buf, FINISH_X, y, PAL.white);
-  return { buf, crowd: Uint32Array.from(crowd) };
+  // For crowd reactions: each spectator's angle round the stadium (0..1, for the wave) and
+  // which spectators wear a faction's colour (its supporters).
+  const crowdAng = new Float32Array(crowd.length);
+  const fans = Object.fromEntries(Object.keys(FACTIONS).map((f) => [f, []]));
+  const byColor = new Map(Object.entries(FACTIONS).map(([f, v]) => [v.color, f]));
+  crowd.forEach((i, k) => {
+    const x = i % W, y = (i / W) | 0;
+    crowdAng[k] = (Math.atan2(y - CY, x - W / 2) / (2 * Math.PI) + 1) % 1;
+    const f = byColor.get(buf[i]);
+    if (f) fans[f].push(i);
+  });
+  for (const f in fans) fans[f] = Uint32Array.from(fans[f]);
+  return { buf, crowd: Uint32Array.from(crowd), crowdAng, fans };
 }
 
 function drawCarceres(buf) {
@@ -158,7 +172,7 @@ export function chariotPalette(color) {
 export function drawFrame(buf, bg, race, opts = {}) {
   buf.set(bg.buf);
   const time = opts.clock ?? 0;
-  drawCrowd(buf, bg.crowd, time, opts.cheer ?? 0);
+  drawCrowd(buf, bg, time, opts.cheer ?? 0, opts.crowd);
   drawLapMarkers(buf, race);
   for (const w of race.wrecks) drawWreck(buf, w);
   drawGates(buf, race);
@@ -175,13 +189,39 @@ export function drawFrame(buf, bg, race, opts = {}) {
   if (opts.debug) drawDebug(buf, race);
 }
 
-function drawCrowd(buf, crowd, time, cheer) {
+// react (optional): { hush: 0..1, wave: 0..1 or -1, fans: { faction: { cheer, slump } } }
+const mix = (a, b, t) => {
+  const ch = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
+  return ch(16) | ch(8) | ch(0);
+};
+
+function drawCrowd(buf, bg, time, cheer, react) {
+  const crowd = bg.crowd;
   // A few spectators stand up at a time; the set changes in quarter-second steps.
   const slot = Math.floor(time * 4);
-  const p = 0.03 + cheer * 0.25;
+  const hush = react?.hush ?? 0;
+  const p = (0.03 + cheer * 0.25) * (1 - hush);
+  const wave = react?.wave ?? -1;
   for (let k = 0; k < crowd.length; k++) {
     const i = crowd[k];
-    if (hash2(i, slot, 5) < p) buf[i] = shade(buf[i], 1.25);
+    if (hush) buf[i] = shade(buf[i], 1 - 0.3 * hush);
+    else if (hash2(i, slot, 5) < p) buf[i] = shade(buf[i], 1.25);
+    if (wave >= 0) {
+      const dd = Math.abs(((bg.crowdAng[k] - wave + 1.5) % 1) - 0.5);
+      // Spectators in the band stand with arms up: lighter, with the odd raised hand in skin tone.
+      if (dd < 0.04) buf[i] = hash2(i, 0, 8) < 0.25 ? PAL.skin : mix(buf[i], PAL.white, 0.65 - dd * 8);
+    }
+  }
+  if (!react?.fans) return;
+  // Supporters jump up when their chariot gains a place, and slump when it crashes.
+  const fast = Math.floor(time * 8);
+  for (const f in react.fans) {
+    const m = react.fans[f];
+    if (!(m.cheer > 0 || m.slump > 0)) continue;
+    for (const i of bg.fans[f] ?? []) {
+      if (m.slump > 0) buf[i] = shade(buf[i], 0.55);
+      else if (hash2(i, fast, 6) < 0.7) buf[i] = shade(buf[i], 1.35);
+    }
   }
 }
 

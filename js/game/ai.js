@@ -31,6 +31,8 @@ export function createAI(c, params, laneBase, rng) {
     bumpCooldown: 2,
     ignored: new Set(),
     cooldown: false,
+    mistakeMul: 1, // set by interlude choices
+    startDelay: 0, // held at the gate (bribed starter)
   };
   return ai;
 }
@@ -38,6 +40,7 @@ export function createAI(c, params, laneBase, rng) {
 // The racing line for a lane is a stadium at constant d: pure pursuit on it is exact on the arcs.
 export function aiControl(ai, race, dt) {
   const c = ai.c;
+  if (race.time < ai.startDelay) return { steer: 0, crack: false, brake: true };
   if (race.time < ai.react) return { steer: 0, crack: false, brake: false };
   const pr = project(c.x, c.y);
   const tw = wrapT(pr.t);
@@ -50,7 +53,7 @@ export function aiControl(ai, race, dt) {
     if (seg % 2 === 0) {
       ai.mistake = 1;
       ai.clip = false;
-      if (ai.rng() < (1 - ai.skill) ** 2 * MISTAKE_RATE) {
+      if (ai.rng() < (1 - ai.skill) ** 2 * MISTAKE_RATE * ai.mistakeMul) {
         // Either overcook the corner or cut it too fine and clip the meta.
         if (ai.rng() < 0.5) ai.mistake = 1.3 + ai.rng() * 0.3;
         else ai.clip = true;
@@ -147,7 +150,7 @@ export function aiControl(ai, race, dt) {
   const finalLap = c.lapsCompleted >= race.laps - 1;
   const reserve = finalLap ? 0 : ai.skill * 0.4;
   const brake = c.speed > vAllowed + 0.4 * VS;
-  const wantWhip = !ai.cooldown && !brake && !onArc && vAllowed > top + 0.3 * VS && c.stamina > reserve + PHYS.crackCost * 0.5;
+  const wantWhip = !ai.cooldown && !brake && !onArc && vAllowed > top + 0.3 * VS && c.stamina > reserve + PHYS.crackCost * c.crackCostMul * 0.5;
   // Crack again just as the previous surge runs out.
   return { steer, crack: wantWhip && c.surge < 0.1, brake, steerRate: 10 };
 }

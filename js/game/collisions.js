@@ -72,8 +72,10 @@ export function collideChariots(list, onCrash) {
       const rel = (bvx - avx) * nx + (bvy - avy) * ny;
       if (rel >= 0) continue;
       const j2 = rel * (1 + 0.3) / 2;
-      applyDV(a, nx * j2, ny * j2);
-      applyDV(b, -nx * j2, -ny * j2);
+      // A heftier chariot takes less of the impulse and gives more.
+      const wa = (2 * b.heft) / (a.heft + b.heft), wb = (2 * a.heft) / (a.heft + b.heft);
+      applyDV(a, nx * j2 * wa, ny * j2 * wa);
+      applyDV(b, -nx * j2 * wb, -ny * j2 * wb);
       if (-rel > BUMP_CRASH) {
         const sa = a.sturdiness * (0.7 + 0.3 * a.stamina);
         const sb = b.sturdiness * (0.7 + 0.3 * b.stamina);

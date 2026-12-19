@@ -143,3 +143,39 @@ const BOOK_FONT = '"EB Garamond", Georgia, serif';
 // book: a readable text face for longer passages (Cinzel has no lowercase or italic).
 export const setFont = (ctx, size, { weight = 400, italic = false, book = false } = {}) =>
   (ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${book ? BOOK_FONT : FONT}`);
+
+// The emperor's speech bubble: a cream box to the right of the imperial box, with a tail
+// pointing left at tailX. shown: how many characters are visible (for typing out); the full
+// line is laid out up front so words don't jump as it types.
+export function speechBubble(ctx, str, { x, y, w, size, tailX, shown = Infinity, prompt = '', alpha = 1 }) {
+  setFont(ctx, size, { italic: true, book: true });
+  const lh = size * 1.22;
+  const lines = wrapLines(ctx, str, w - 8);
+  const h = 7.9 + size * 0.6 + lines.length * lh;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = COL.cream;
+  ctx.strokeStyle = COL.black;
+  ctx.lineWidth = 0.4;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 4);
+  ctx.lineTo(tailX, y + 5);
+  ctx.lineTo(x, y + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillRect(x - 0.3, y + 4.3, 0.8, 3.4); // hide the tail's seam
+  text(ctx, 'IMPERATOR', x + 4, y + 3.3, 2.2, COL.terra, 'left');
+  let left = shown;
+  setFont(ctx, size, { italic: true, book: true });
+  ctx.fillStyle = COL.black;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  lines.forEach((line, i) => {
+    ctx.fillText(line.slice(0, Math.max(0, left)), x + 4, y + 6.4 + size * 0.5 + i * lh);
+    left -= line.length + 1;
+  });
+  if (prompt) text(ctx, prompt, x + w - 3, y + h - 2.2, 2.2, COL.terra, 'right', 400);
+  ctx.globalAlpha = 1;
+}
