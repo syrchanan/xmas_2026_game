@@ -66,7 +66,8 @@ export class ResultsScene {
       ctx.strokeRect(CX - 28, y - 2, 4, 4);
       text(ctx, roman(i + 1), CX - 32, y, 4, COL.black, 'right');
       text(ctx, f.name + (c.isPlayer ? '  (you)' : ''), CX - 21, y, 3.4, c.isPlayer ? COL.lapis : COL.black, 'left');
-      if (!c.isPlayer && RIVALS[c.faction]) text(ctx, RIVALS[c.faction].short, CX - 21, y + 3, 2.1, COL.terra, 'left', 400);
+      const who = c.isPlayer ? this.game.me?.name : RIVALS[c.faction]?.short;
+      if (who) text(ctx, who, CX - 21, y + 3, 2.1, COL.terra, 'left', 400);
       const t = c.finished ? fmtTime(c.finishTime) : c.out ? 'NAVFRAGIVM' : '—';
       text(ctx, t, CX + 32, y, 2.8, COL.terra, 'right', 400);
     });

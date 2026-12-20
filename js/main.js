@@ -14,6 +14,8 @@ import { FACTION_IDS } from './game/factions.js';
 import { unlockAudio, toggleMute, isMuted, tick as audioTick } from './audio.js';
 import { consoleEgg } from './egg.js';
 import { inRect } from './render/ui.js';
+import { makeCharioteer } from './game/charioteers.js';
+import { RIVAL_HORSES } from './game/rivals.js';
 
 const STEP = 1 / 60;
 const SCENES = { title: TitleScene, faction: FactionScene, race: RaceScene, results: ResultsScene, reveal: RevealScene, practice: PracticeScene, interlude: InterludeScene };
@@ -34,7 +36,12 @@ const game = {
   seenHowTo: false,
   boons: [],      // interlude choice for each race index
   seenEvents: [],  // interlude events already drawn this run
-  newGame() { this.losses = RACES.map(() => 0); this.boons = []; this.seenEvents = []; },
+  me: makeCharioteer(Math.random, RIVAL_HORSES), // the player's charioteer: a new face each game
+  noParade: debug && params.has('noparade'),
+  newGame() {
+    this.losses = RACES.map(() => 0); this.boons = []; this.seenEvents = [];
+    this.me = makeCharioteer(Math.random, RIVAL_HORSES);
+  },
   rivalFor() { const r = FACTION_IDS.filter((f) => f !== this.playerFaction); return r[Math.floor(Math.random() * r.length)]; },
   go(name, data) { this.scene = new SCENES[name](this, data); },
   shakeAmt: 0,

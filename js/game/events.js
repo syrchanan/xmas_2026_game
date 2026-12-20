@@ -21,7 +21,7 @@ export const EVENTS = [
     choices: [
       { label: 'Keep your own', you: { grip: 1.05 }, outcome: 'You know every creak of them.' },
       { label: 'Light wheels', you: { speed: 1.03, grip: 0.9 }, outcome: 'Fast, and they skitter on the turns.' },
-      { label: 'Iron-rimmed wheels', you: { sturdy: 1.5, speed: 0.985 }, outcome: 'Heavy. Let them try to ram you now.' },
+      { label: 'Iron-rimmed wheels', you: { sturdy: 1.5, speed: 0.99 }, outcome: 'Heavy. Let them try to ram you now.' },
     ],
   },
   {

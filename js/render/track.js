@@ -280,7 +280,7 @@ export function drawFrame(buf, bg, race, opts = {}) {
   for (const c of list) drawChariot(buf, c, race, time);
 
   drawObelisk(buf);
-  drawMappa(buf, race);
+  drawMappa(buf, race, time);
   if (opts.box) drawBoxParty(buf, opts.box);
   else if (opts.emperor) drawEmperor(buf);
   if (opts.prizes) drawPrizes(buf, opts.prizes.t);
@@ -421,13 +421,26 @@ function drawObelisk(buf) {
   px(buf, x + 1, top - 1, PAL.ochre);
 }
 
-function drawMappa(buf, race) {
+// The start signal: a white cloth held out below the box, fluttering, until it is dropped. It's what
+// the player watches for, so it's big and outlined.
+const MAPPA_LINE = hex('#2a211a');
+function drawMappa(buf, race, time = 0) {
   const cx = PULV.x + (PULV.w >> 1);
   let y, wob = 0;
-  if (race.phase === 'countdown') y = PULV.y + PULV.h + 1;
-  else if (race.time < 0.9) { y = PULV.y + PULV.h + 1 + race.time * 9 * SCALE; wob = Math.round(Math.sin(race.time * 20)); }
+  if (race.phase === 'countdown') {
+    y = PULV.y + PULV.h + 1;
+    wob = Math.round(Math.sin(time * 9) * 0.6);
+    // A feint: the cloth jerks down as if dropping, then is pulled back.
+    const since = race.countdownTotal - race.countdown - (race.feintAt ?? -9);
+    if (since > 0 && since < 0.35) { y += Math.round(Math.sin(since / 0.35 * Math.PI) * sc(3)); wob = 1; }
+  }
+  else if (race.time < 0.9) { y = PULV.y + PULV.h + 1 + race.time * 12 * SCALE; wob = Math.round(Math.sin(race.time * 20) * 1.5); }
   else return;
-  rect(buf, cx - 1 + wob, Math.floor(y), sc(3), sc(2), PAL.white);
+  const w = sc(5) | 1, h = sc(4), x = cx - (w >> 1) + wob;
+  y = Math.floor(y);
+  rect(buf, x - 1, y - 1, w + 2, h + 2, MAPPA_LINE);
+  rect(buf, x, y, w, h, PAL.white);
+  for (let i = 1; i < w; i += 2) px(buf, x + i, y + h - 1, PAL.marble2); // fringe
 }
 
 // The party in the box of honour, front-on, as tile sprites (one character per tile).

@@ -30,7 +30,7 @@ Add `?debug=1` to the URL (or set `DEBUG` in `js/config.js`):
 - Checkpoints and the AI racing lines are drawn on the track.
 - **F** during a race hands the player the win (jumps to the results screen).
 - **R** on the title screen or during a race jumps to the prize ceremony and reveal.
-- `?debug=1&race=3` starts at a given race (1–3); `?debug=1&reveal=1` starts at the ceremony; `?debug=1&practice=1` opens the practice ground.
+- `?debug=1&race=3` starts at a given race (1–3), with its parade; add `&noparade=1` to skip the parade; `?debug=1&reveal=1` starts at the ceremony; `?debug=1&practice=1` opens the practice ground.
 - Enter or a click skips ahead through the ceremony.
 - `?debug=1&interlude=2` opens the interlude before race 2 (or 3); add `&event=haruspex` for a specific event. **N** cycles through every event.
 - **V** during a race starts the crowd wave.
@@ -50,7 +50,7 @@ Faction traits (small bonuses and drawbacks, for the player and rival chariots a
 
 Each race's venue (`site` in `RACES`) sets its palette, decoration and track quirk in `SITES` in `js/game/sites.js`: soft turf at Lugdunum's outer edge, sand drifts at Carthago, a fast hard-packed track at Roma.
 
-The rival charioteers, their pre-race taunts and their driving habits are in `RIVALS` in `js/game/rivals.js`. The habits are balanced: rerun the balance sweep after changing them.
+The rival charioteers, their faces, horses, pre-race taunts and driving habits are in `RIVALS` in `js/game/rivals.js`. The player gets a random name, face and team of horses each new game (`js/game/charioteers.js`); faces are built from the parts listed in `PARTS` and drawn by `js/render/portrait.js`. The habits are balanced: rerun the balance sweep after changing them.
 
 All sound is synthesized in `js/audio.js` (no audio files); it starts on the first key press or click.
 

@@ -1,4 +1,4 @@
-import { createRace, updateRace, forceWin, COUNTDOWN } from '../game/race.js';
+import { createRace, updateRace, forceWin } from '../game/race.js';
 import { FACTIONS } from '../game/factions.js';
 import { buildBackground, drawFrame } from '../render/track.js';
 
@@ -15,6 +15,8 @@ import { roman } from '../util.js';
 import { boonChoice, fillRival } from '../game/events.js';
 import * as sfx from '../audio.js';
 import { throwItems, updateItems } from '../render/items.js';
+import { Parade } from './parade.js';
+import { cheerName } from '../game/charioteers.js';
 import { PHYS, VS } from '../game/chariot.js';
 
 // After 3 losses on a race, quietly ease its rivals a little more with each further loss.
@@ -42,10 +44,9 @@ export class RaceScene {
     this.boonLabel = this.boon ? fillRival(boonChoice(this.boon).label, this.boon.rival) : '';
     this.bg = buildBackground(this.cfg.site);
     this.hint = this.race.site?.hint ?? '';
-    // One rival has a word for you before each race, a different one each time.
-    const rivals = this.race.ais.map((a) => RIVALS[a.c.faction]).filter(Boolean)
-      .sort((a, b) => a.short.localeCompare(b.short));
-    this.taunt = rivals.length ? rivals[raceIndex % rivals.length] : null;
+    // One rival, picked at random, has a word for you before each race.
+    const rivals = this.race.ais.map((a) => RIVALS[a.c.faction]).filter(Boolean);
+    this.taunt = rivals.length ? rivals[Math.floor(Math.random() * rivals.length)] : null;
     this.clock = 0;
     this.paused = false;
     this.message = null;
@@ -64,6 +65,8 @@ export class RaceScene {
     this.cracks = new Map(this.race.chariots.map((c) => [c, 0]));
     this.lastPlace = 0;
     this.jeerT = 0; // boos follow the gasp when you crash
+    // The parade before the start; shorter when you're back for another go at a race you lost.
+    this.parade = game.noParade ? null : new Parade(this, { quick: game.losses[raceIndex] > 0 });
   }
 
   onBlur() { if (this.race.phase !== 'done') this.paused = true; }
@@ -86,6 +89,14 @@ export class RaceScene {
     if (this.game.debug && input.wasPressed('KeyR')) return this.game.go('reveal', {});
     if (this.game.debug && input.wasPressed('KeyV')) this.waveT = 0; // check the crowd wave
     if (this.game.debug && input.wasPressed('KeyT')) { this.shower(10); throwItems(this.race, ['palm', 'cabbage'], 2, this.race.player.x, this.race.player.y, 10); }
+
+    if (this.parade) {
+      if (this.parade.update(dt)) this.parade = null;
+      sfx.crowd(0.15 + this.cheer * 0.35);
+      this.cheer = Math.max(0, this.cheer - dt * 0.6);
+      this.updateCrowd(dt);
+      return;
+    }
 
     updateRace(this.race, playerControls(), dt);
     for (const e of this.race.events) this.onEvent(e);
@@ -151,6 +162,13 @@ export class RaceScene {
         this.cheer = 1;
         this.speak(this.speaker.rivalCrash, 1);
       }
+    } else if (e.type === 'falseStart') {
+      sfx.jeer(0.5);
+      this.game.shake(2);
+    } else if (e.type === 'flyingStart') {
+      this.shout('VOLANS!');
+      this.cheer = Math.max(this.cheer, 0.6);
+      sfx.roar(0.6);
     } else if (e.type === 'spared') {
       say('THE GODS SPARE YOU', 'The haruspex was right', 2);
     } else if (e.type === 'finalLap') {
@@ -160,12 +178,12 @@ export class RaceScene {
       this.shout('IO!');
       sfx.roar(0.8);
       this.speak(this.speaker.finalLap, 3);
-      if (this.race.player.place === 1) this.shower(5);
+      if (this.race.player.place === 1) { this.shower(5); this.shout(this.horseCry()); }
     } else if (e.type === 'overtake') {
       this.fans[e.who.faction].cheer = 1.5;
       if (mine) {
         this.cheer = Math.max(this.cheer, 0.4);
-        this.shout('EVGE!');
+        this.shout(Math.random() < 0.5 ? 'EVGE!' : this.horseCry());
         sfx.roar(0.5);
         const lines = this.speaker.overtake;
         this.speak(lines[Math.floor(Math.random() * lines.length)], 2);
@@ -184,6 +202,12 @@ export class RaceScene {
       }
       else sfx.jeer(0.6);
     }
+  }
+
+  // The crowd calls your horses by name.
+  horseCry() {
+    const h = this.game.me.horses;
+    return `IO ${cheerName(h[Math.floor(Math.random() * h.length)])}!`;
   }
 
   // Flowers and coins for the player, landing around (and a little ahead of) the chariot.
@@ -214,6 +238,8 @@ export class RaceScene {
 
   // The box's speaker. Higher priority lines can interrupt and skip the cool-down.
   speak(line, prio) {
+    const h = this.game.me.horses;
+    line = line.replaceAll('{horse}', h[Math.floor(Math.random() * h.length)]);
     // Equal priority may replace a line once it has been up long enough to read the start of.
     if (this.bubble && (this.bubble.prio > prio || (this.bubble.prio === prio && this.bubble.t > 3))) return;
     if (this.bubbleCooldown > 0 && prio < 3) return;
@@ -226,10 +252,17 @@ export class RaceScene {
       clock: this.clock, cheer: this.cheer, debug: this.game.debug, box: this.site,
       crowd: { hush: this.hushT > 0 ? 1 : 0, wave: this.waveT >= 0 ? this.waveT / WAVE_TIME : -1, fans: this.fans },
     });
+    if (this.parade) this.parade.render(buf);
   }
 
   drawUI(ctx) {
     const race = this.race;
+    if (this.parade) {
+      this.parade.drawUI(ctx);
+      if (this.paused) this.drawPause(ctx);
+      if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to take your place');
+      return;
+    }
     hud(ctx, race, this.clock);
 
     for (const s of this.shouts) {
@@ -243,20 +276,15 @@ export class RaceScene {
     }
 
     if (race.phase === 'countdown') {
-      const n = Math.ceil(race.countdown);
-      const tauntY = 47.6 + (this.hint ? 3.6 : 0) + (this.boonLabel ? 3.6 : 0);
-      panel(ctx, 56, 23, 80, 26 + (this.hint ? 3.6 : 0) + (this.boonLabel ? 5 : 0) + (this.taunt ? 4.4 : 0));
+      panel(ctx, 56, 23, 80, 26 + (this.hint ? 3.6 : 0) + (this.boonLabel ? 5 : 0));
       text(ctx, `RACE ${roman(this.raceIndex + 1)} OF ${roman(this.game.races.length)}`, 96, 28.5, 2.2, COL.terra);
       text(ctx, this.cfg.name, 96, 33.5, 5.5, COL.black);
       text(ctx, `${roman(race.laps)} LAPS`, 96, 39, 2.6, COL.terra);
       if (this.cfg.flavor) text(ctx, this.cfg.flavor, 96, 42.8, 2.3, COL.black, 'center', 400);
       if (this.hint) text(ctx, this.hint, 96, 46.4, 2.3, COL.olive, 'center', 700);
       if (this.boonLabel) text(ctx, `Your choice: ${this.boonLabel}`, 96, this.hint ? 51.6 : 48, 2.3, COL.terra, 'center', 700);
-      if (this.taunt) {
-        const y = this.boonLabel ? tauntY + 1.4 : tauntY;
-        text(ctx, `${this.taunt.short}: \u201c${this.taunt.taunt}\u201d`, 96, y, 2.3, COL.black, 'center', 400);
-      }
-      if (n <= COUNTDOWN) bannerText(ctx, roman(n), 96, 72, 14);
+      bannerText(ctx, 'Whip as the mappa falls', 96, 72, 4.4);
+      if (race.falseStart) bannerText(ctx, 'VITIVM!', 96, 80, 6);
       ctx.fillStyle = 'rgba(29,26,22,0.8)';
       ctx.fillRect(40, 98, 112, 6);
       text(ctx, '←/→ steer  ·  ↑ or space: whip  ·  ↓ rein in  ·  P pause', 96, 101.2, 2.4, COL.cream, 'center', 400);
@@ -269,15 +297,17 @@ export class RaceScene {
       if (this.message.sub) bannerText(ctx, this.message.sub, 96, 41, 3);
     }
 
-    if (this.paused) {
-      ctx.fillStyle = 'rgba(29,26,22,0.55)';
-      ctx.fillRect(0, 0, 192, 108);
-      panel(ctx, 66, 38, 60, 28);
-      text(ctx, 'PAVSA', 96, 47, 7);
-      text(ctx, 'P to resume', 96, 55, 2.8, COL.terra);
-      text(ctx, 'H: how to race', 96, 59.5, 2.8, COL.terra);
-      if (this.boonLabel) bannerText(ctx, `Your choice: ${this.boonLabel}`, 96, 70, 3);
-    }
+    if (this.paused) this.drawPause(ctx);
     if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to take your place');
+  }
+
+  drawPause(ctx) {
+    ctx.fillStyle = 'rgba(29,26,22,0.55)';
+    ctx.fillRect(0, 0, 192, 108);
+    panel(ctx, 66, 38, 60, 28);
+    text(ctx, 'PAVSA', 96, 47, 7);
+    text(ctx, 'P to resume', 96, 55, 2.8, COL.terra);
+    text(ctx, 'H: how to race', 96, 59.5, 2.8, COL.terra);
+    if (this.boonLabel) bannerText(ctx, `Your choice: ${this.boonLabel}`, 96, 70, 3);
   }
 }

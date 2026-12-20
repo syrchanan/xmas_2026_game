@@ -1,6 +1,6 @@
 import { mulberry32 } from '../util.js';
 import { FACTIONS, FACTION_IDS, applyTraits } from './factions.js';
-import { createChariot, updateChariot, updateCrashed, crashChariot, VS } from './chariot.js';
+import { createChariot, updateChariot, updateCrashed, crashChariot, VS, PHYS } from './chariot.js';
 import { createAI, aiControl } from './ai.js';
 import { applyChoice } from './events.js';
 import { SITES } from './sites.js';
@@ -11,7 +11,10 @@ import {
   FINISH_X, CY, R_IN, R_OUT, SCALE,
 } from './track-geom.js';
 
-export const COUNTDOWN = 3;
+export const COUNTDOWN = 3; // demo/legacy default; real races pick a random moment (see createRace)
+const FLY_WINDOW = 0.3;     // whip within this long of the mappa falling: a flying start
+const FLY_SPEED = 2 * VS;   // and the team is already moving (kept small: it favours quick-accelerating teams)
+const FALSE_HOLD = 0.8;     // whip before it falls: the horses rear and lose this long
 // Four starting lanes spread evenly across the track.
 export const GRID_D = [0, 1, 2, 3].map((k) => R_IN + ((R_OUT - R_IN) * (k + 0.5)) / 4);
 const GRID_X = FINISH_X - 6;
@@ -70,6 +73,16 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
     // The player's race, for the box's verdict afterwards (js/game/taunts.js).
     stats: { crashes: 0, overtakes: 0, worstPlace: 1, leadTime: 0, margin: 0 },
   };
+  if (!opts.demo) {
+    // The mappa falls anywhere from 2 to 5 s in, so its timing can't be learnt. About half the time
+    // the dignitary feints first (the cloth jerks but doesn't drop). Both come from one draw so the
+    // race's random stream, and with it every balance sim, is unchanged.
+    const u = rng();
+    race.countdown = 2 + u * 3;
+    race.countdownTotal = race.countdown;
+    const v = (u * 7919) % 1;
+    if (v < 0.5 && race.countdown > 2.6) race.feintAt = 1 + (v * 2) * (race.countdown - 2.2); // seconds in
+  }
   if (opts.boon) applyChoice(opts.boon, race);
   return race;
 }
@@ -77,6 +90,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
 export function updateRace(race, playerCtrl, dt) {
   if (race.phase === 'countdown') {
     race.countdown -= dt;
+    if (playerCtrl?.crack && !race.falseStart) { race.falseStart = true; race.events.push({ type: 'falseStart' }); }
     if (race.countdown <= 0) { race.phase = 'running'; race.events.push({ type: 'go' }); }
     return;
   }
@@ -97,7 +111,10 @@ export function updateRace(race, playerCtrl, dt) {
       continue;
     }
     let ctrl;
-    if (c.isPlayer) ctrl = c.finished ? aiControl(race.playerAuto, race, dt) : playerCtrl;
+    if (c.isPlayer) {
+      ctrl = c.finished ? aiControl(race.playerAuto, race, dt) : playerCtrl;
+      ctrl = startControl(race, c, ctrl);
+    }
     else {
       const ai = race.ais.find((a) => a.c === c);
       ai.cooldown = c.finished;
@@ -248,6 +265,26 @@ function updateLap(race, c) {
   let frac = p - prev;
   if (frac < 0) frac += 4;
   c.progress = c.cpTotal + Math.min(frac / (4 / N_CP), 0.999);
+}
+
+// The mappa start: a false start holds the team back; a whip just as the cloth falls is a flying
+// start (a free surge with the team already moving).
+function startControl(race, c, ctrl) {
+  if (race.startDone) return ctrl;
+  if (race.falseStart) {
+    if (race.time >= FALSE_HOLD) race.startDone = true;
+    return { ...ctrl, crack: false, whipHeld: false, brake: true };
+  }
+  if (race.time > FLY_WINDOW) { race.startDone = true; return ctrl; }
+  if (ctrl.crack || ctrl.whipHeld) {
+    race.startDone = true;
+    c.surge = PHYS.surge;
+    c.speed = Math.max(c.speed, FLY_SPEED);
+    c.crackCooldown = PHYS.crackCooldown; // this crack is free; don't also charge for it
+    c.cracks++;
+    race.events.push({ type: 'flyingStart' });
+  }
+  return ctrl;
 }
 
 // Subtle: a few percent either way, relative to the player.

@@ -18,13 +18,14 @@ export const CEREMONY = {
 };
 
 // Marcus Aurelius in the imperial box during the last race. Quotes are George Long's 1862
-// translation (public domain) or new lines in his voice. {colour} is the player's faction.
+// translation (public domain) or new lines in his voice. {colour} is the player's faction; {horse}
+// (here and in BOX) is one of the player's horses.
 export const MARCUS = {
   start: "My governor taught me to be neither Green nor Blue.",
   startGreenBlue: "And yet here you are, in {colour}.",
   startOther: "{colour}, he never mentioned.",
   crash: "It is not the crash that disturbs you, but your judgement about it.",
-  overtake: ["Adequate.", "Do not be carried away by it.", "Hm.", "The crowd is pleased. The crowd is easily pleased."],
+  overtake: ["Adequate.", "Do not be carried away by it.", "Hm.", "The crowd is pleased. The crowd is easily pleased.", "Credit {horse}. The horse does not ask for it."],
   finalLap: "Near is thy forgetfulness of all things; and near the forgetfulness of thee by all.",
   rivalCrash: "Nothing happens to any man which he is not formed by nature to bear.",
 };
@@ -37,7 +38,7 @@ export const BOX = {
     title: "LEGATVS", // the provincial governor: eager, and very keen that Rome hears good things
     start: "Welcome to Lugdunum! Do try to make it look easy.",
     crash: "Oh dear. Someone sweep that up before anyone important notices.",
-    overtake: ["Splendid!", "Bravo! I shall mention it in my letter to Rome.", "Yes! Yes! Well, quite."],
+    overtake: ["Splendid!", "Bravo! I shall mention it in my letter to Rome.", "Yes! Yes! Well, quite.", "Go on, {horse}! I know that horse. Well, I know its name."],
     finalLap: "Last lap! Do mention Lugdunum in Rome.",
     rivalCrash: "Is that bad? It looks bad.",
     verdict: {
@@ -116,7 +117,7 @@ export const BOX = {
     title: "PROCONSVL", // the proconsul of Africa: dry, and very hot
     start: "Africa welcomes you. Africa is also very hot.",
     crash: "In this heat? Bold.",
-    overtake: ["Hm. Not bad.", "Someone fetch me a fan.", "I may have to stay awake for this."],
+    overtake: ["Hm. Not bad.", "Someone fetch me a fan.", "I may have to stay awake for this.", "{horse} looks thirsty. A good sign, in Africa."],
     finalLap: "Final lap. Then shade, I hope.",
     rivalCrash: "The sand claims another.",
     verdict: {
