@@ -43,7 +43,6 @@ export function unlockAudio() {
   if (ctx.state === 'suspended') ctx.resume();
 }
 
-export const audioState = () => ctx?.state ?? 'none';
 export const isMuted = () => muted;
 
 export function toggleMute() {

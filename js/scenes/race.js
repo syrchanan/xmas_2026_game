@@ -258,9 +258,9 @@ export class RaceScene {
   drawUI(ctx) {
     const race = this.race;
     if (this.parade) {
-      this.parade.drawUI(ctx);
+      if (!this.howTo) this.parade.drawUI(ctx);
       if (this.paused) this.drawPause(ctx);
-      if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to take your place');
+      if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to continue');
       return;
     }
     hud(ctx, race, this.clock);
@@ -298,7 +298,7 @@ export class RaceScene {
     }
 
     if (this.paused) this.drawPause(ctx);
-    if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to take your place');
+    if (this.howTo) drawHowTo(ctx, this.paused ? 'Enter to return' : 'Enter to continue');
   }
 
   drawPause(ctx) {

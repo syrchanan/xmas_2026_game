@@ -1,6 +1,6 @@
 # Circus Maximus
 
-A browser chariot-racing game in a "living mosaic" style. See `DESIGN.md` for the full design.
+A browser chariot-racing game in a "living mosaic" style: three races across the Roman world, ending in a prize ceremony that reveals a gift.
 
 ## Run locally
 
@@ -19,6 +19,8 @@ Then open <http://localhost:8000>.
 | ← / → (A / D) | Steer |
 | ↑ (W) / Space | Crack the whip: a short surge for a chunk of stamina. Tap for single cracks, hold to keep cracking |
 | ↓ (S) | Rein in: brake, recovers stamina faster |
+| ↑ / Space at the start | The race starts when the white cloth (the mappa) drops below the box of honour. Whip as it falls for a flying start; too early and your horses rear |
+| Enter | Skip the parade before a race, then take your place on the start |
 | P / Esc | Pause (H from the pause menu shows how to race) |
 | T (title screen) | Practice: a training ground with lessons |
 | M | Mute / unmute (also the speaker icon, bottom right; remembered between visits) |
@@ -39,6 +41,10 @@ Add `?debug=1` to the URL (or set `DEBUG` in `js/config.js`):
 ## Reveal content
 
 The reveal strings in `GIFT` in `js/config.js` are base64 (UTF-8) so they aren't readable in the source. Open `tools/encode.html` (through the local server) to encode new text. `coverImage` is the encoded path to the cover photo; until that file exists a generated placeholder cover is used. Ceremony lines (`CEREMONY`), Marcus's lines in the last race (`MARCUS`) and what the governors say at the other venues, plus every dignitary's verdict on your race (`BOX`), are plain text.
+
+## Balance
+
+`node tools/sweep.mjs` races a skilled bot (skill 0.8) for every faction on every race, and with every interlude choice, then checks the win rates against the allowed bounds (they're at the top of the script). It takes a few minutes and exits non-zero if anything is out of bounds. Rerun it after changing AI settings, faction traits, rival habits, interlude effects or handling.
 
 ## Tuning
 

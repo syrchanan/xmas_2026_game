@@ -3,7 +3,7 @@ import { createAI, aiControl } from '../game/ai.js';
 import { FACTION_IDS } from '../game/factions.js';
 import { R_IN, R_OUT } from '../game/track-geom.js';
 import { buildBackground, drawFrame } from '../render/track.js';
-import { bannerText, text, button, inRect, COL } from '../render/ui.js';
+import { bannerText, button, inRect } from '../render/ui.js';
 import { input } from '../input.js';
 
 const DEMO_CFG = { name: 'DEMO', laps: 999, ai: { skill: 0.7, aggression: 0, topSpeedMul: 1 } };

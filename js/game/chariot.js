@@ -66,8 +66,6 @@ export function circles(c) {
 
 // 0 when fresh, rising to 1 as stamina runs from the tired line down to empty.
 export const tiredness = (c) => Math.max(0, 1 - c.stamina / PHYS.tired);
-export const isTired = (c) => c.stamina < PHYS.tired;
-export const isWhipping = (c) => c.surge > 0;
 
 export function topSpeed(c) {
   const fade = 1 - (1 - PHYS.tiredSpeed) * tiredness(c);

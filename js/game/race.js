@@ -11,7 +11,6 @@ import {
   FINISH_X, CY, R_IN, R_OUT, SCALE,
 } from './track-geom.js';
 
-export const COUNTDOWN = 3; // demo/legacy default; real races pick a random moment (see createRace)
 const FLY_WINDOW = 0.3;     // whip within this long of the mappa falling: a flying start
 const FLY_SPEED = 2 * VS;   // and the team is already moving (kept small: it favours quick-accelerating teams)
 const FALSE_HOLD = 0.8;     // whip before it falls: the horses rear and lose this long
@@ -66,7 +65,7 @@ export function createRace(cfg, playerFaction, seed = Date.now(), opts = {}) {
     cfg, laps: cfg.laps, rng, site: SITES[cfg.site] ?? null,
     chariots, ais, player, playerAuto,
     wrecks: [], obstacles: [],
-    phase: opts.demo ? 'running' : 'countdown', countdown: opts.demo ? 0 : COUNTDOWN, time: 0,
+    phase: opts.demo ? 'running' : 'countdown', countdown: 0, time: 0, // the moment the mappa falls is set below
     leaderLaps: 0, finishOrder: [], order: chariots.slice(),
     endTimer: 0, events: [],
     dust: [],

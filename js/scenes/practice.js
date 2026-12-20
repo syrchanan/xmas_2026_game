@@ -11,7 +11,7 @@ const PRACTICE_CFG = { name: 'PRACTICE', laps: 999, ai: { skill: 0.9, aggression
 // Each step: a prompt and a test that it's done. `s` is per-step scratch state.
 const STEPS = [
   {
-    say: 'Steer with ← → (or A D) around the turning posts. Drive half a lap.',
+    say: 'You\'re off when the white cloth below the box drops (whip too early and your horses rear). Steer with ← → (or A D) around the turning posts. Drive half a lap.',
     start: (p, s) => (s.cp = p.cpTotal),
     done: (p, s) => p.cpTotal - s.cp >= 4,
   },
